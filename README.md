@@ -75,3 +75,7 @@ The in-app **Guidance** page explains every menu.
 - Put the app behind HTTPS. If you use an access proxy (e.g. Cloudflare Access) and want the MCP server, allow
   `/mcp`, `/oauth/*` and `/.well-known/*` through it.
 - Data a connected AI app reads is sent to that AI provider; only connect providers your organisation allows for client data.
+
+## License
+
+[MIT](LICENSE)

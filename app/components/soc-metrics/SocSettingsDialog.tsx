@@ -115,7 +115,7 @@ export default function SocSettingsDialog(props: { open: boolean; onClose: (save
         ) : tab === 0 ? (
           <Box className="space-y-3">
             <Box className="text-sm" sx={{ color: 'text.secondary' }}>
-              {t('DEMC only reads from these sources. The server syncs them on its own at the interval below, even when nobody has SOC Metrics open. Sync now runs it at once.')}
+              {t('AgenticSOC only reads from these sources. The server syncs them on its own at the interval below, even when nobody has SOC Metrics open. Sync now runs it at once.')}
             </Box>
             <TextField
               select
@@ -149,10 +149,10 @@ export default function SocSettingsDialog(props: { open: boolean; onClose: (save
             />
             <FormControlLabel
               control={<Switch checked={form.ticketEnabled} onChange={(e): void => setForm({ ...form, ticketEnabled: e.target.checked })} />}
-              label={t('Ticket checking: SOAR cases and Jira tickets DEMC already tracks')}
+              label={t('Ticket checking: SOAR cases and Jira tickets AgenticSOC already tracks')}
             />
             <Box className="text-sm" sx={{ color: 'text.secondary' }}>
-              {t('Incidents sent through the DEMC API (Admin > API Access) are always counted.')}
+              {t('Incidents sent through the AgenticSOC API (Admin > API Access) are always counted.')}
             </Box>
             <Box className="pt-2">
               <Box className="mb-1 text-sm font-semibold">{t('Clear stored incidents')}</Box>

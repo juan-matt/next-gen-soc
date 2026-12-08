@@ -6,6 +6,6 @@ export default apiHandler({
   DELETE: async (req, res, session) => {
     const permissions = (await userPermissions(session.id!)) ?? [];
     await revokeGrant(queryId(req), session.id!, permissions.includes(MCP_MANAGE_PERMISSION));
-    res.status(200).json({ isSuccess: true, message: 'Disconnected. The AI app has to connect again to use DEMC.' });
+    res.status(200).json({ isSuccess: true, message: 'Disconnected. The AI app has to connect again to use AgenticSOC.' });
   }
 });

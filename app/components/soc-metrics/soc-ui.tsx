@@ -20,7 +20,7 @@ export const VERDICT_COLORS = { tp: '#e5484d', fp: '#8b8d98', benign: '#f5a524',
 export const GOOD = '#12a150';
 export const BAD = '#e5484d';
 export const WARN = '#f5a524';
-export const ACCENT = '#14b8a6'; // DEMC teal
+export const ACCENT = '#14b8a6'; // AgenticSOC teal
 export const STAGE_COLORS: Record<string, string> = {
   detect: '#64748b',
   acknowledge: '#0ea5e9',
@@ -34,7 +34,7 @@ export const SOURCE_LABEL: Record<string, string> = {
   jira: 'Jira',
   secops: 'Google SecOps',
   ticket: 'Ticket checking',
-  api: 'DEMC API'
+  api: 'AgenticSOC API'
 };
 
 // Minutes as a short duration: 45 s, 12 min, 3.4 h, 2.1 d.

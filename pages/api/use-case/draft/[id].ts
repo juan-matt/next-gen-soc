@@ -62,7 +62,7 @@ export default apiHandler({
       if (row.useCaseId) throw new ApiError(409, 'This draft is already in the library.');
       if (row.aiStatus === 'running') throw new ApiError(409, 'AI is already writing this rule.');
       await requireLlm();
-      await startDraftGeneration(id, session.name || 'DEMC');
+      await startDraftGeneration(id, session.name || 'AgenticSOC');
       res.status(202).json({ isSuccess: true, message: 'AI is writing the rule again.' });
       return;
     }

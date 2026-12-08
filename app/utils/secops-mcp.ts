@@ -4,7 +4,7 @@ import prisma from '@/utils/prisma';
 import { GoogleAuth } from 'google-auth-library';
 import 'server-only';
 
-// Client for Google's hosted SecOps MCP server, one connection per DEMC
+// Client for Google's hosted SecOps MCP server, one connection per AgenticSOC
 // client, authenticated with the service account of the client's SecOps MCP
 // connection (Admin > AI Provider > MCP Connectors), which is separate from
 // the client's Chronicle settings. Google's docs disagree on tool names, argument
@@ -543,7 +543,7 @@ export const summarizeEvent = (raw: AnyRecord): IUdmEventSummary => {
   };
 };
 
-// Remove // comment lines that DEMC adds to generated queries.
+// Remove // comment lines that AgenticSOC adds to generated queries.
 export const cleanUdmQuery = (query: string): string =>
   query
     .split('\n')

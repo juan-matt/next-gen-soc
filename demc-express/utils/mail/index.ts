@@ -35,7 +35,7 @@ export const generateTemplate = (body: string): string => {
                   <tr>
                     <td style="padding: 0; border-collapse: collapse; vertical-align: middle; font-family: Arial, sans-serif; color: #424242;" valign="middle">
                       <h2 style="margin: 0; padding: 0 0 5px;">Security Operations Center</h2>
-                      <h4 style="margin: 0; padding: 0;">Detection Engineer Management Center</h4>
+                      <h4 style="margin: 0; padding: 0;">AgenticSOC</h4>
                     </td>
                   </tr>
                 </tbody>
@@ -60,7 +60,7 @@ export const generateTemplate = (body: string): string => {
         </tbody>
       </table>
     </div>
-    <div class="row ko-site-footer text-center xsize" style="text-align: center; font-size: 12px; padding-top: 5px;">&copy;${new Date().getFullYear()} DEMC - Security Operations</div>`;
+    <div class="row ko-site-footer text-center xsize" style="text-align: center; font-size: 12px; padding-top: 5px;">&copy;${new Date().getFullYear()} AgenticSOC - Security Operations</div>`;
 };
 
 export const sendMail = async (

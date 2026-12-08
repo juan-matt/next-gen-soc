@@ -1,9 +1,9 @@
-# SearXNG for DEMC web search (internal only: no published port).
-# DEMC calls http://searxng:8080/search?format=json from inside the stack.
+# SearXNG for AgenticSOC web search (internal only: no published port).
+# AgenticSOC calls http://searxng:8080/search?format=json from inside the stack.
 use_default_settings: true
 
 general:
-  instance_name: "DEMC search"
+  instance_name: "AgenticSOC search"
 
 server:
   secret_key: "b9ee16aef5fa3b49b73e56090cee3f9690239634e48a81f443142668963d76c5"

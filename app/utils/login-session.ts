@@ -5,7 +5,7 @@ import { serialize } from 'cookie';
 import jwt from 'jsonwebtoken';
 import type { NextApiResponse } from 'next';
 
-// The DEMC session cookie, set after the password (and the 2FA code, if on).
+// The AgenticSOC session cookie, set after the password (and the 2FA code, if on).
 export const sessionCookie = (user: { id: string; name: string | null; email: string }): string => {
   const token = jwt.sign({ id: user.id, name: user.name ?? user.email, email: user.email }, process.env.AUTH_KEY!, {
     expiresIn: 3600

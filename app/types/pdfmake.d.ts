@@ -1,4 +1,4 @@
-// pdfmake 0.3 ships no types; only the server API DEMC uses is declared.
+// pdfmake 0.3 ships no types; only the server API AgenticSOC uses is declared.
 declare module 'pdfmake' {
   interface IPdfOutput {
     getBuffer(): Promise<Buffer>;

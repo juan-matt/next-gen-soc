@@ -378,7 +378,7 @@ export const CHAT_TOOLS: IChatTool[] = [
   {
     name: 'search_threat_articles',
     label: 'Searching threat intel articles',
-    description: 'Search threat intel news articles collected by DEMC, with their AI priority and the clients they match.',
+    description: 'Search threat intel news articles collected by AgenticSOC, with their AI priority and the clients they match.',
     params: {
       query: { type: 'string', description: 'Text in the title or summary (optional)' },
       client: { type: 'string', description: 'Only articles matching this client (optional)' },
@@ -452,7 +452,7 @@ export const CHAT_TOOLS: IChatTool[] = [
     run: async (args) => {
       const detail = await getArticleDetail(str(args, 'id'));
       if (!detail) throw new ToolError('Article not found.');
-      if (detail.source?.startsWith('MISP')) throw new ToolError('This article came from MISP; MISP data is not shared with the AI. Open it in DEMC.');
+      if (detail.source?.startsWith('MISP')) throw new ToolError('This article came from MISP; MISP data is not shared with the AI. Open it in AgenticSOC.');
       return {
         ...detail,
         iocs: detail.iocs.slice(0, 100).map((i) => ({ type: i.type, value: i.value })),
@@ -665,7 +665,7 @@ export const CHAT_TOOLS: IChatTool[] = [
   {
     name: 'search_ticket_records',
     label: 'Searching ticket records',
-    description: 'Ticket records DEMC keeps (SOAR case linked to a Jira ticket): status, assignee, time to detect/respond.',
+    description: 'Ticket records AgenticSOC keeps (SOAR case linked to a Jira ticket): status, assignee, time to detect/respond.',
     params: {
       query: { type: 'string', description: 'Text in the Jira key, summary or SOAR case name (optional)' },
       environment: { type: 'string', description: 'SOAR environment / client (optional)' },
@@ -789,10 +789,10 @@ export const CHAT_TOOLS: IChatTool[] = [
     name: 'lookup_indicator',
     label: 'Checking an IP / domain / URL / CVE',
     description:
-      'Enrich one IP address, domain, URL or CVE id: DEMC threat feeds (CISA KEV, botnet C2, Spamhaus DROP, blocklists, Tor exits, phishing URLs), DEMC threat intel IOCs, and (deep) ISP, ASN, country, open ports, CVEs (Shodan InternetDB), scanner status (GreyNoise), attack reports (SANS ISC), DNS, domain registration date (RDAP) and certificates (crt.sh). A domain or URL is pivoted to its IP. It does NOT query AbuseIPDB (API quota): tell the user to check AbuseIPDB manually in Other > AbuseIPDB. Private IPs are never sent outside. Defanged input (hxxp, [.]) is fine.',
+      'Enrich one IP address, domain, URL or CVE id: AgenticSOC threat feeds (CISA KEV, botnet C2, Spamhaus DROP, blocklists, Tor exits, phishing URLs), AgenticSOC threat intel IOCs, and (deep) ISP, ASN, country, open ports, CVEs (Shodan InternetDB), scanner status (GreyNoise), attack reports (SANS ISC), DNS, domain registration date (RDAP) and certificates (crt.sh). A domain or URL is pivoted to its IP. It does NOT query AbuseIPDB (API quota): tell the user to check AbuseIPDB manually in Other > AbuseIPDB. Private IPs are never sent outside. Defanged input (hxxp, [.]) is fine.',
     params: {
       value: { type: 'string', description: 'IP address, domain, URL or CVE id', required: true },
-      deep: { type: 'boolean', description: 'Also ask the public enrichment services (ISP, country, ports...). Default true; false = local DEMC data only, nothing sent outside.' }
+      deep: { type: 'boolean', description: 'Also ask the public enrichment services (ISP, country, ports...). Default true; false = local AgenticSOC data only, nothing sent outside.' }
     },
     permissions: ['ai-chat.view'],
     run: async (args) => {
@@ -830,7 +830,7 @@ export const CHAT_TOOLS: IChatTool[] = [
     name: 'search_threat_feeds',
     label: 'Searching the threat feeds',
     description:
-      'The global threat feeds DEMC downloads: CISA KEV exploited CVEs (with EPSS), botnet C2 servers (abuse.ch), malicious IPs and netblocks (Spamhaus DROP, ET compromised, CINS, blocklist.de, Tor exits) and phishing / malware URLs (OpenPhish, URLhaus). Give value to check whether one IP (also inside listed netblocks), domain, URL or CVE is listed; or query to search text (vendor, product, malware, CVE, domain); or neither for the newest entries.',
+      'The global threat feeds AgenticSOC downloads: CISA KEV exploited CVEs (with EPSS), botnet C2 servers (abuse.ch), malicious IPs and netblocks (Spamhaus DROP, ET compromised, CINS, blocklist.de, Tor exits) and phishing / malware URLs (OpenPhish, URLhaus). Give value to check whether one IP (also inside listed netblocks), domain, URL or CVE is listed; or query to search text (vendor, product, malware, CVE, domain); or neither for the newest entries.',
     params: {
       value: { type: 'string', description: 'Exact IP, domain, URL or CVE id to look up (optional)' },
       query: { type: 'string', description: 'Text search such as Fortinet, Ivanti, QakBot, a domain (optional)' },
@@ -918,7 +918,7 @@ export const CHAT_TOOLS: IChatTool[] = [
     name: 'search_data_sources',
     label: 'Searching data sources',
     description:
-      'MITRE ATT&CK data sources in DEMC with the log types mapped to them, the techniques they can detect, and which clients send those logs (asset counts). Search by data source name or code (e.g. "Process", "DS0009"), a log type (e.g. "WINDOWS_SYSMON") or a technique (e.g. T1059). With client, shows only that client\'s log coverage.',
+      'MITRE ATT&CK data sources in AgenticSOC with the log types mapped to them, the techniques they can detect, and which clients send those logs (asset counts). Search by data source name or code (e.g. "Process", "DS0009"), a log type (e.g. "WINDOWS_SYSMON") or a technique (e.g. T1059). With client, shows only that client\'s log coverage.',
     params: {
       query: { type: 'string', description: 'Data source name or code, log type, or MITRE technique id (optional)' },
       client: { type: 'string', description: 'Only this client (optional)' }

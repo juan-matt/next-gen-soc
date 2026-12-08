@@ -1,4 +1,4 @@
-// Default AI triage instructions. DEMC builds CASE_DATA from Google SecOps data and appends it
+// Default AI triage instructions. AgenticSOC builds CASE_DATA from Google SecOps data and appends it
 // after these instructions. Admins can replace this text in SecOps Cases & Alerts > Playbook.
 
 export const DEFAULT_TRIAGE_INSTRUCTIONS = [

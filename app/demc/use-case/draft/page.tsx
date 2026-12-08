@@ -180,7 +180,7 @@ export default function RuleDraftsPage(): ReactElement {
   return (
     <Box className="space-y-3">
       <Breadcrumbs separator={<NavigateNextIcon fontSize="small" />} className="items-center pb-2 select-none">
-        <Box className="text-sm">DEMC</Box>
+        <Box className="text-sm">AgenticSOC</Box>
         <Box className="text-sm">
           <T>Use Case</T>
         </Box>

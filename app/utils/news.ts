@@ -284,7 +284,7 @@ const fetchSource = async (
 ): Promise<INewsItem[]> => {
   const response = await fetch(source.url, {
     headers: {
-      'User-Agent': 'Mozilla/5.0 (compatible; DEMC-News/1.0)',
+      'User-Agent': 'Mozilla/5.0 (compatible; AgenticSOC-News/1.0)',
       Accept:
         source.kind === 'cyfirma-html'
           ? 'text/html'

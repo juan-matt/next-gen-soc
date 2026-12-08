@@ -34,7 +34,7 @@ export default function MfaPolicyBanner(): ReactElement | null {
       }
     >
       {r.overdue
-        ? t('Your organisation requires two-factor authentication. Set it up to keep using DEMC.')
+        ? t('Your organisation requires two-factor authentication. Set it up to keep using AgenticSOC.')
         : `${t('Your organisation requires two-factor authentication. Set it up before')} ${date}.`}
     </Alert>
   );

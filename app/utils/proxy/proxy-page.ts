@@ -30,8 +30,8 @@ export async function proxyPage(request: NextRequest): Promise<NextResponse> {
     userAgent: request.headers.get('user-agent')
   });
 
-  // Demo container: signed-out users go back to the main DEMC to log in, and
-  // users without demo.view (in the main DEMC) are sent back there too.
+  // Demo container: signed-out users go back to the main AgenticSOC to log in, and
+  // users without demo.view (in the main AgenticSOC) are sent back there too.
   if (isDemoMode() && (!userSession || !(await hasDemoAccess(userSession.id)))) {
     const response = NextResponse.redirect(new URL(userSession ? '/demc' : pathname + search, request.url));
     response.cookies.delete(DEMO_COOKIE);

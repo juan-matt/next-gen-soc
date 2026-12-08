@@ -59,7 +59,7 @@ export async function proxyAPI(request: NextRequest): Promise<NextResponse> {
     );
   }
 
-  // Demo container: only users with demo.view in the main DEMC.
+  // Demo container: only users with demo.view in the main AgenticSOC.
   if (isDemoMode() && !(await hasDemoAccess(userSession.id))) {
     const response = NextResponse.json({ isSuccess: false, message: ETemplateError.err403 }, { status: 403 });
     response.cookies.delete(DEMO_COOKIE);

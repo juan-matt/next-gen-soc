@@ -1,4 +1,4 @@
-// Content of the Guidance page: how to use each DEMC menu, in English and
+// Content of the Guidance page: how to use each AgenticSOC menu, in English and
 // Indonesian. Plain text; **bold** is rendered by the page.
 
 export interface IGuideText {
@@ -170,8 +170,8 @@ export const GUIDE: IGuideGroup[] = [
         title: g('Threat Feeds', 'Threat Feeds'),
         path: '/demc/threat-intel/feeds',
         purpose: g(
-          'Public threat lists DEMC downloads on a schedule: CISA KEV (exploited CVEs), botnet C2 servers, malicious IP addresses, and phishing / malware URLs (OpenPhish, URLhaus, ThreatFox).',
-          'Daftar ancaman publik yang diunduh DEMC secara terjadwal: CISA KEV (CVE yang sedang dieksploitasi), server C2 botnet, IP berbahaya, dan URL phishing / malware (OpenPhish, URLhaus, ThreatFox).'
+          'Public threat lists AgenticSOC downloads on a schedule: CISA KEV (exploited CVEs), botnet C2 servers, malicious IP addresses, and phishing / malware URLs (OpenPhish, URLhaus, ThreatFox).',
+          'Daftar ancaman publik yang diunduh AgenticSOC secara terjadwal: CISA KEV (CVE yang sedang dieksploitasi), server C2 botnet, IP berbahaya, dan URL phishing / malware (OpenPhish, URLhaus, ThreatFox).'
         ),
         steps: [
           g('Pick a tab, then filter by source, search or "Ransomware only" for CVEs.', 'Pilih tab, lalu filter per sumber, cari, atau "Ransomware only" untuk CVE.'),
@@ -179,8 +179,8 @@ export const GUIDE: IGuideGroup[] = [
         ],
         tips: [
           g(
-            'Only downloads: nothing DEMC checks is sent to the feeds. URLhaus and ThreatFox need the abuse.ch key in Admin > Integrations.',
-            'Hanya mengunduh: nilai yang dicek DEMC tidak dikirim ke feed. URLhaus dan ThreatFox butuh key abuse.ch di Admin > Integrations.'
+            'Only downloads: nothing AgenticSOC checks is sent to the feeds. URLhaus and ThreatFox need the abuse.ch key in Admin > Integrations.',
+            'Hanya mengunduh: nilai yang dicek AgenticSOC tidak dikirim ke feed. URLhaus dan ThreatFox butuh key abuse.ch di Admin > Integrations.'
           )
         ]
       },
@@ -237,16 +237,16 @@ export const GUIDE: IGuideGroup[] = [
             '**AI analyses**: semua hasil triage (manual atau dari playbook): verdict, aktivitas, timeline, teks Jira, report, dan data persis yang dikirim ke AI.'
           ),
           g(
-            '**Playbook**: edit the triage prompt and window, and copy the SOAR IDE script that sends cases to DEMC.',
-            '**Playbook**: ubah prompt dan window triage, dan salin script SOAR IDE yang mengirim case ke DEMC.'
+            '**Playbook**: edit the triage prompt and window, and copy the SOAR IDE script that sends cases to AgenticSOC.',
+            '**Playbook**: ubah prompt dan window triage, dan salin script SOAR IDE yang mengirim case ke AgenticSOC.'
           )
         ],
         tips: [
           g(
-            'DEMC only reads from SecOps. The playbook itself posts the verdict back to the case.',
-            'DEMC hanya membaca dari SecOps. Playbook sendiri yang menulis verdict kembali ke case.'
+            'AgenticSOC only reads from SecOps. The playbook itself posts the verdict back to the case.',
+            'AgenticSOC hanya membaca dari SecOps. Playbook sendiri yang menulis verdict kembali ke case.'
           ),
-          g('The AI uses only the case data, logs and enrichment DEMC collected; it does not invent data.', 'AI hanya memakai data case, log dan enrichment yang dikumpulkan DEMC; tidak mengarang data.')
+          g('The AI uses only the case data, logs and enrichment AgenticSOC collected; it does not invent data.', 'AI hanya memakai data case, log dan enrichment yang dikumpulkan AgenticSOC; tidak mengarang data.')
         ]
       }
     ]
@@ -295,8 +295,8 @@ export const GUIDE: IGuideGroup[] = [
             'Buat draft dari gap (Threat Modelling, Coverage) atau manual: nama, teknik MITRE, client dan bahasa.'
           ),
           g(
-            'If detections.ai is connected, DEMC first looks for a published rule for the same behaviour (same language, or Sigma). The AI starts from it and adapts it to the client; the draft shows "Built from a detections.ai rule" with a link.',
-            'Jika detections.ai terhubung, DEMC lebih dulu mencari rule yang sudah ada untuk perilaku yang sama (bahasa yang sama, atau Sigma). AI memakainya sebagai baseline lalu menyesuaikan ke client; draft menampilkan "Dibuat dari rule detections.ai" beserta link-nya.'
+            'If detections.ai is connected, AgenticSOC first looks for a published rule for the same behaviour (same language, or Sigma). The AI starts from it and adapts it to the client; the draft shows "Built from a detections.ai rule" with a link.',
+            'Jika detections.ai terhubung, AgenticSOC lebih dulu mencari rule yang sudah ada untuk perilaku yang sama (bahasa yang sama, atau Sigma). AI memakainya sebagai baseline lalu menyesuaikan ke client; draft menampilkan "Dibuat dari rule detections.ai" beserta link-nya.'
           ),
           g('Review the draft, verify it, then promote it to a Detection rule.', 'Review draft, verifikasi, lalu promosikan menjadi rule Detection.')
         ],
@@ -352,7 +352,7 @@ export const GUIDE: IGuideGroup[] = [
         title: g('Secret Key', 'Secret Key'),
         path: '/demc/manage/secret-key',
         purpose: g('Tool credentials with their expiry dates, so renewals are not missed.', 'Kredensial tools beserta tanggal kedaluwarsa, agar perpanjangan tidak terlewat.'),
-        steps: [g('Add each key with its expiry and participants; DEMC reminds by email before it expires.', 'Tambahkan key dengan tanggal kedaluwarsa dan participant; DEMC mengingatkan lewat email sebelum habis.')]
+        steps: [g('Add each key with its expiry and participants; AgenticSOC reminds by email before it expires.', 'Tambahkan key dengan tanggal kedaluwarsa dan participant; AgenticSOC mengingatkan lewat email sebelum habis.')]
       },
       {
         key: 'reference',
@@ -408,8 +408,8 @@ export const GUIDE: IGuideGroup[] = [
         title: g('IP / URL / Domain / CVE check', 'Cek IP / URL / Domain / CVE'),
         path: '/demc/other/abuseipdb',
         purpose: g(
-          'Investigate one indicator across many sources: AbuseIPDB, MISP, DEMC threat intel, threat feeds, GreyNoise, Shodan InternetDB, SANS ISC, ISP / country / ASN (ipinfo), DNS, RDAP registration, certificate transparency, and CVE details (CISA KEV, EPSS).',
-          'Investigasi satu indikator dari banyak sumber: AbuseIPDB, MISP, threat intel DEMC, threat feeds, GreyNoise, Shodan InternetDB, SANS ISC, ISP / negara / ASN (ipinfo), DNS, registrasi RDAP, certificate transparency, dan detail CVE (CISA KEV, EPSS).'
+          'Investigate one indicator across many sources: AbuseIPDB, MISP, AgenticSOC threat intel, threat feeds, GreyNoise, Shodan InternetDB, SANS ISC, ISP / country / ASN (ipinfo), DNS, RDAP registration, certificate transparency, and CVE details (CISA KEV, EPSS).',
+          'Investigasi satu indikator dari banyak sumber: AbuseIPDB, MISP, threat intel AgenticSOC, threat feeds, GreyNoise, Shodan InternetDB, SANS ISC, ISP / negara / ASN (ipinfo), DNS, registrasi RDAP, certificate transparency, dan detail CVE (CISA KEV, EPSS).'
         ),
         steps: [
           g('Paste an IP, domain, URL or CVE (defanged values work) and choose Quick or Deep.', 'Tempel IP, domain, URL atau CVE (nilai yang di-defang juga bisa) lalu pilih Quick atau Deep.'),
@@ -431,8 +431,8 @@ export const GUIDE: IGuideGroup[] = [
         title: g('AI Chat', 'AI Chat'),
         path: '/demc/other/ai-chat',
         purpose: g(
-          'Ask questions about DEMC data and connected tools: clients, log sources and SLA, detection rules, data sources, threat intel, threat feeds, news, SecOps cases and Jira. Read-only: it cannot change anything.',
-          'Bertanya tentang data DEMC dan tools yang terhubung: client, log source dan SLA, rule deteksi, data source, threat intel, threat feeds, berita, case SecOps dan Jira. Read-only: tidak bisa mengubah apa pun.'
+          'Ask questions about AgenticSOC data and connected tools: clients, log sources and SLA, detection rules, data sources, threat intel, threat feeds, news, SecOps cases and Jira. Read-only: it cannot change anything.',
+          'Bertanya tentang data AgenticSOC dan tools yang terhubung: client, log source dan SLA, rule deteksi, data source, threat intel, threat feeds, berita, case SecOps dan Jira. Read-only: tidak bisa mengubah apa pun.'
         ),
         steps: [
           g(
@@ -460,12 +460,12 @@ export const GUIDE: IGuideGroup[] = [
         title: g('Demo Environment', 'Demo Environment'),
         path: '/demc/other/demo',
         purpose: g(
-          'A separate copy of DEMC with its own database and sample data, for demos and training: two clients (Nusantara Bank healthy, Garuda Retail with log sources down), rules, coverage, threat intel, hunts, SOC metrics and more.',
-          'Salinan DEMC terpisah dengan database dan sample data sendiri, untuk demo dan pelatihan: dua client (Nusantara Bank sehat, Garuda Retail dengan log source mati), rule, coverage, threat intel, hunt, SOC metrics dan lainnya.'
+          'A separate copy of AgenticSOC with its own database and sample data, for demos and training: two clients (Nusantara Bank healthy, Garuda Retail with log sources down), rules, coverage, threat intel, hunts, SOC metrics and more.',
+          'Salinan AgenticSOC terpisah dengan database dan sample data sendiri, untuk demo dan pelatihan: dua client (Nusantara Bank sehat, Garuda Retail dengan log source mati), rule, coverage, threat intel, hunt, SOC metrics dan lainnya.'
         ),
         steps: [
           g('Click Enter demo. A yellow DEMO ENVIRONMENT bar shows on every page while you are in it.', 'Klik Enter demo. Bar kuning DEMO ENVIRONMENT tampil di setiap halaman selama Anda di dalamnya.'),
-          g('Use DEMC as usual; click Exit demo to go back to the real data.', 'Pakai DEMC seperti biasa; klik Exit demo untuk kembali ke data asli.')
+          g('Use AgenticSOC as usual; click Exit demo to go back to the real data.', 'Pakai AgenticSOC seperti biasa; klik Exit demo untuk kembali ke data asli.')
         ],
         tips: [
           g(
@@ -485,8 +485,8 @@ export const GUIDE: IGuideGroup[] = [
         title: g('Two-factor authentication (2FA)', 'Autentikasi dua faktor (2FA)'),
         path: '/demc/account/security',
         purpose: g(
-          'After your password, DEMC asks for a 6-digit code from an authenticator app on your phone, so a stolen password alone cannot open your account.',
-          'Setelah password, DEMC meminta kode 6 digit dari aplikasi authenticator di HP Anda, sehingga password yang dicuri saja tidak bisa membuka akun Anda.'
+          'After your password, AgenticSOC asks for a 6-digit code from an authenticator app on your phone, so a stolen password alone cannot open your account.',
+          'Setelah password, AgenticSOC meminta kode 6 digit dari aplikasi authenticator di HP Anda, sehingga password yang dicuri saja tidak bisa membuka akun Anda.'
         ),
         steps: [
           g(
@@ -573,7 +573,7 @@ export const GUIDE: IGuideGroup[] = [
         key: 'ai-provider',
         title: g('AI Provider', 'AI Provider'),
         path: '/demc/admin/ai-provider',
-        purpose: g('AI models DEMC uses, and MCP connectors such as Google SecOps per client.', 'Model AI yang dipakai DEMC, dan MCP connector seperti Google SecOps per client.'),
+        purpose: g('AI models AgenticSOC uses, and MCP connectors such as Google SecOps per client.', 'Model AI yang dipakai AgenticSOC, dan MCP connector seperti Google SecOps per client.'),
         steps: [
           g('Add a provider and set it as default; test it.', 'Tambahkan provider dan jadikan default; lakukan test.'),
           g('MCP Connectors > Google SecOps: project ID, customer ID, region and a read-only service account.', 'MCP Connectors > Google SecOps: project ID, customer ID, region dan service account read-only.')
@@ -590,8 +590,8 @@ export const GUIDE: IGuideGroup[] = [
         steps: [
           g('Fill in each integration and use Test before saving.', 'Isi setiap integrasi dan pakai Test sebelum menyimpan.'),
           g(
-            '**detections.ai**: click Connect detections.ai and log in there (no API key). Back in DEMC it shows Connected; Test lists your workspaces.',
-            '**detections.ai**: klik Connect detections.ai dan login di sana (tanpa API key). Kembali ke DEMC akan tampil Connected; Test menampilkan workspace Anda.'
+            '**detections.ai**: click Connect detections.ai and log in there (no API key). Back in AgenticSOC it shows Connected; Test lists your workspaces.',
+            '**detections.ai**: klik Connect detections.ai dan login di sana (tanpa API key). Kembali ke AgenticSOC akan tampil Connected; Test menampilkan workspace Anda.'
           )
         ]
       },
@@ -600,15 +600,15 @@ export const GUIDE: IGuideGroup[] = [
         title: g('AI MCP & Agent', 'AI MCP & Agent'),
         path: '/demc/admin/ai-mcp-agent',
         purpose: g('Every AI feature (agent), the tools and MCP functions it can call, and their access.', 'Semua fitur AI (agent), tool dan fungsi MCP yang bisa dipanggilnya, beserta aksesnya.'),
-        steps: [g('SecOps MCP server tab: choose a client to see every tool its server offers and which ones DEMC uses.', 'Tab Server SecOps MCP: pilih client untuk melihat semua tool di servernya dan mana yang dipakai DEMC.')]
+        steps: [g('SecOps MCP server tab: choose a client to see every tool its server offers and which ones AgenticSOC uses.', 'Tab Server SecOps MCP: pilih client untuk melihat semua tool di servernya dan mana yang dipakai AgenticSOC.')]
       },
       {
         key: 'mcp-server',
         title: g('MCP Server', 'MCP Server'),
         path: '/demc/admin/mcp-server',
         purpose: g(
-          'Lets AI apps such as Claude and ChatGPT use DEMC as a read-only tool, with the same tools as AI Chat. Each person connects with their own DEMC login and sees only what their permissions allow.',
-          'Memungkinkan aplikasi AI seperti Claude dan ChatGPT memakai DEMC sebagai tool read-only, dengan tool yang sama seperti AI Chat. Setiap orang terhubung dengan login DEMC masing-masing dan hanya melihat yang diizinkan permission-nya.'
+          'Lets AI apps such as Claude and ChatGPT use AgenticSOC as a read-only tool, with the same tools as AI Chat. Each person connects with their own AgenticSOC login and sees only what their permissions allow.',
+          'Memungkinkan aplikasi AI seperti Claude dan ChatGPT memakai AgenticSOC sebagai tool read-only, dengan tool yang sama seperti AI Chat. Setiap orang terhubung dengan login AgenticSOC masing-masing dan hanya melihat yang diizinkan permission-nya.'
         ),
         steps: [
           g('Admin (mcp-server.manage): switch the server On and choose which tools are offered.', 'Admin (mcp-server.manage): nyalakan server dan pilih tool yang ditawarkan.'),
@@ -616,7 +616,7 @@ export const GUIDE: IGuideGroup[] = [
             'Claude: Settings > Connectors > Add custom connector, paste the server URL. ChatGPT: Settings > Apps & Connectors > Advanced > Developer mode > Create, paste the URL, OAuth. Claude Code: the command shown on the page.',
             'Claude: Settings > Connectors > Add custom connector, tempel URL server. ChatGPT: Settings > Apps & Connectors > Advanced > Developer mode > Create, tempel URL, OAuth. Claude Code: perintah yang ditampilkan di halaman.'
           ),
-          g('The app opens a DEMC page: check the app name and click Allow.', 'Aplikasi membuka halaman DEMC: cek nama aplikasinya lalu klik Allow.'),
+          g('The app opens an AgenticSOC page: check the app name and click Allow.', 'Aplikasi membuka halaman AgenticSOC: cek nama aplikasinya lalu klik Allow.'),
           g('Connected apps and every tool call are listed on the page; Disconnect removes access.', 'Aplikasi yang terhubung dan setiap pemanggilan tool tercatat di halaman; Disconnect mencabut akses.')
         ],
         tips: [

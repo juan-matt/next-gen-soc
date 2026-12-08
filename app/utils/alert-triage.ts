@@ -24,14 +24,14 @@ import 'server-only';
 //   2. find the raw events (event ids, or the UDM events inside the alert)
 //   3. take the important entities (IP, user, email, host, hash, domain, URL)
 //   4. search SecOps for other events of each entity around the alert time
-//   5. reputation from MISP, AbuseIPDB and DEMC threat intel
+//   5. reputation from MISP, AbuseIPDB and AgenticSOC threat intel
 //   6. CASE_DATA is built in the same shape as the SOAR investigation-prompt
 //      action (activities, entities, data_inventory,
 //      threat_intel_lookup, additional_context) and appended to the triage
 //      instructions; the AI replies with the JSON the instructions define.
 // Only data read from SecOps, sent by the playbook, or returned by MISP /
-// AbuseIPDB / DEMC threat intel goes to the AI; DEMC adds nothing of its own.
-// DEMC never writes to SecOps: the playbook reads the result and posts it.
+// AbuseIPDB / AgenticSOC threat intel goes to the AI; AgenticSOC adds nothing of its own.
+// AgenticSOC never writes to SecOps: the playbook reads the result and posts it.
 
 type AnyRecord = Record<string, unknown>;
 
@@ -130,7 +130,7 @@ export const classifyValue = (raw: string): EntityType | null => {
   return null;
 };
 
-// SOAR entity types (Google SecOps SOAR / Siemplify) -> DEMC.
+// SOAR entity types (Google SecOps SOAR / Siemplify) -> AgenticSOC.
 const SOAR_TYPES: Record<string, EntityType | 'hash'> = {
   address: 'ip',
   ipaddress: 'ip',
@@ -185,7 +185,7 @@ export const normaliseEntity = (typeRaw: unknown, valueRaw: unknown): { type: En
       type = detected === 'ip' ? 'ip' : 'hostname';
       break;
     default:
-      // No type, or a type DEMC does not search (file name, process...): only unambiguous values.
+      // No type, or a type AgenticSOC does not search (file name, process...): only unambiguous values.
       type = hasType ? (detected === 'ip' || isHash ? detected : null) : detected;
   }
   if (!type) return null;
@@ -836,7 +836,7 @@ interface IPromptEntity {
   additional_properties: string;
 }
 
-// SOAR entities as sent (with their enrichment), then the ones DEMC found in the events.
+// SOAR entities as sent (with their enrichment), then the ones AgenticSOC found in the events.
 const buildEntities = (soarAlerts: unknown[], given: ITriageInput['entities'], found: ITriageEntity[]): IPromptEntity[] => {
   const out: IPromptEntity[] = [];
   const seen = new Set<string>();
@@ -938,7 +938,7 @@ const tiLookupText = (
   const repOf = (t: ITriageEntity) => reputation.find((r) => r.type === t.type && r.value === t.value);
 
   // MISP
-  if (!available.misp) lines.push('- MISP: not available (not connected in DEMC)');
+  if (!available.misp) lines.push('- MISP: not available (not connected in AgenticSOC)');
   else if (mispError && !reputation.some((r) => r.misp)) lines.push(`- MISP: not available (${mispError})`);
   else if (!targets.length) lines.push('- MISP: no external IP, domain, URL or hash in this case to look up');
   else {
@@ -964,7 +964,7 @@ const tiLookupText = (
 
   // AbuseIPDB (IP addresses only)
   const ipTargets = targets.filter((t) => t.type === 'ip');
-  if (!available.abuseipdb) lines.push('- AbuseIPDB: not available (not connected in DEMC)');
+  if (!available.abuseipdb) lines.push('- AbuseIPDB: not available (not connected in AgenticSOC)');
   else if (!ipTargets.length) lines.push('- AbuseIPDB: no external IP in this case to look up');
   else {
     for (const t of ipTargets) {
@@ -988,14 +988,14 @@ const tiLookupText = (
     }
   }
 
-  // DEMC threat intel (IOCs from analysed threat intel articles)
+  // AgenticSOC threat intel (IOCs from analysed threat intel articles)
   if (targets.length) {
     for (const t of targets) {
       const intel = repOf(t)?.demcIntel ?? [];
       lines.push(
         intel.length
-          ? `- DEMC Threat Intel | ${t.value}: FOUND (record exists, the source gives no malicious/clean score): IOC in ${intel.length} threat intel article(s): ${intel.map((a) => a.title.slice(0, 120)).join('; ')}`
-          : `- DEMC Threat Intel | ${t.value}: not_found`
+          ? `- AgenticSOC Threat Intel | ${t.value}: FOUND (record exists, the source gives no malicious/clean score): IOC in ${intel.length} threat intel article(s): ${intel.map((a) => a.title.slice(0, 120)).join('; ')}`
+          : `- AgenticSOC Threat Intel | ${t.value}: not_found`
       );
     }
   }
@@ -1105,7 +1105,7 @@ export const compactUdmJson = (text: string): string => {
   return out.join('');
 };
 
-// ----- what DEMC searched in SecOps, as additional context -----
+// ----- what AgenticSOC searched in SecOps, as additional context -----
 
 const fmtUtc = (iso: string | null): string => (iso ? `${iso.slice(0, 19).replace('T', ' ')}Z` : '');
 
@@ -1129,7 +1129,7 @@ const demcContext = (
     return `- ${p.type} ${p.value}: ${total}; ${groups}`;
   };
   if (!searched) {
-    parts.push('UDM search by DEMC: not available (no Google SecOps connection for this client).');
+    parts.push('UDM search by AgenticSOC: not available (no Google SecOps connection for this client).');
   } else {
     const isIoc = (p: ITriagePivot): boolean =>
       (p.type === 'ip' && isPublicIp(p.value)) || ['domain', 'url', 'md5', 'sha1', 'sha256'].includes(p.type);
@@ -1137,12 +1137,12 @@ const demcContext = (
     const spread = pivots.filter(isIoc);
     if (hostActivity.length) {
       parts.push(
-        `UDM host activity (DEMC UDM search, ${span}; log_type / event_type counts for the case's hosts / IPs / users):\n${hostActivity.map(describe).join('\n')}`
+        `UDM host activity (AgenticSOC UDM search, ${span}; log_type / event_type counts for the case's hosts / IPs / users):\n${hostActivity.map(describe).join('\n')}`
       );
     }
     if (spread.length) {
       parts.push(
-        `UDM IOC spread (DEMC UDM search, ${span}; hosts, IPs and users that touched the case's external IPs / hashes / domains):\n${spread
+        `UDM IOC spread (AgenticSOC UDM search, ${span}; hosts, IPs and users that touched the case's external IPs / hashes / domains):\n${spread
           .map((p) =>
             p.error || !p.hitCount
               ? describe(p)
@@ -1151,7 +1151,7 @@ const demcContext = (
           .join('\n')}`
       );
     }
-    if (!pivots.length) parts.push('UDM search by DEMC: no entity to search.');
+    if (!pivots.length) parts.push('UDM search by AgenticSOC: no entity to search.');
   }
   if (rawById) {
     parts.push(
@@ -1523,7 +1523,7 @@ const runTriage = async (id: string): Promise<void> => {
   });
   if (enriched?.errors.length) notes.push(...enriched.errors);
 
-  // 7. CASE_DATA. A CASE_DATA built by the SOAR action is used as it is; DEMC adds what it found.
+  // 7. CASE_DATA. A CASE_DATA built by the SOAR action is used as it is; AgenticSOC adds what it found.
   const window = { start: start.toISOString(), end: end.toISOString(), hours: settings.windowHours };
   const playbook = input.caseData;
   if (playbook && Array.isArray(playbook.activities) && playbook.activities.length) activities = playbook.activities as IActivity[];

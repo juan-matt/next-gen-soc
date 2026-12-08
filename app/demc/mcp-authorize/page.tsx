@@ -15,7 +15,7 @@ interface IRequestInfo {
   tools: { name: string; label: string }[];
 }
 
-// OAuth consent: an AI app (Claude, ChatGPT...) asks to use DEMC as this user.
+// OAuth consent: an AI app (Claude, ChatGPT...) asks to use AgenticSOC as this user.
 function Consent(): ReactElement {
   const { t } = useI18n();
   const request = useSearchParams()?.get('request') ?? '';
@@ -31,7 +31,7 @@ function Consent(): ReactElement {
     }
   };
 
-  if (!request) return <Alert severity="error">{t('This page opens from an AI app that connects to DEMC.')}</Alert>;
+  if (!request) return <Alert severity="error">{t('This page opens from an AI app that connects to AgenticSOC.')}</Alert>;
   if (isLoading) return <Skeleton variant="rounded" height={260} />;
   if (!data) return <Alert severity="error">{t('This connection request expired. Start the connection again in your AI app.')}</Alert>;
 
@@ -39,17 +39,17 @@ function Consent(): ReactElement {
     <Paper variant="outlined" className="mx-auto max-w-xl space-y-3 p-5">
       <Box className="flex items-center gap-2 text-lg font-semibold">
         <McpIcon color="primary" />
-        {t('Connect an AI app to DEMC')}
+        {t('Connect an AI app to AgenticSOC')}
       </Box>
       <Box className="text-sm">
-        <b>{data.clientName}</b> ({data.redirectHost}) {t('wants to read DEMC data as you, through the DEMC MCP server.')}
+        <b>{data.clientName}</b> ({data.redirectHost}) {t('wants to read AgenticSOC data as you, through the AgenticSOC MCP server.')}
       </Box>
       <Alert severity="info">
         {t('Read-only. The app sees only what your permissions allow, and what it reads is sent to that AI provider. You can disconnect it any time in Admin > MCP Server.')}
       </Alert>
-      {!data.enabled ? <Alert severity="error">{t('The DEMC MCP server is turned off.')}</Alert> : null}
+      {!data.enabled ? <Alert severity="error">{t('The AgenticSOC MCP server is turned off.')}</Alert> : null}
       {data.enabled && !data.allowed ? (
-        <Alert severity="error">{t('You need the mcp-server.view permission. Ask a DEMC admin.')}</Alert>
+        <Alert severity="error">{t('You need the mcp-server.view permission. Ask an AgenticSOC admin.')}</Alert>
       ) : null}
       {data.enabled && data.allowed ? (
         <Box>

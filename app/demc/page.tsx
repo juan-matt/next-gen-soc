@@ -164,7 +164,7 @@ function AskBar(): ReactElement {
     <Card variant="outlined" sx={{ borderRadius: 3, p: 2 }}>
       <TextField
         fullWidth
-        placeholder={t('Ask DEMC AI about clients, assets, ingestion SLA, SecOps cases & alerts, threat intel, tickets...')}
+        placeholder={t('Ask AgenticSOC AI about clients, assets, ingestion SLA, SecOps cases & alerts, threat intel, tickets...')}
         value={text}
         onChange={(e): void => setText(e.target.value)}
         onKeyDown={(e): void => {

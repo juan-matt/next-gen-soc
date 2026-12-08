@@ -8,7 +8,7 @@ export default publicApi({
       const { clients, sources, syncRunning, jiraConfigured, ...data } = await computeSocMetrics(
         parseMetricsQuery(req.query, clientScope(req, key))
       );
-      // Sync details and the client list are for DEMC users, not for API callers.
+      // Sync details and the client list are for AgenticSOC users, not for API callers.
       void syncRunning;
       void jiraConfigured;
       ok(

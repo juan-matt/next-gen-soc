@@ -100,7 +100,7 @@ function AddArticleDialog(props: {
       <DialogContent>
         <Box className="space-y-4 pt-2">
           <Box className="text-sm" sx={{ color: 'text.secondary' }}>
-            Paste the link. DEMC reads the page, matches it to keywords and clients, and AI
+            Paste the link. AgenticSOC reads the page, matches it to keywords and clients, and AI
             extracts the summary, techniques, CVEs and IOCs. If the page cannot be read (login or
             bot protection), paste the article text into Content.
           </Box>
@@ -1036,7 +1036,7 @@ function HuntingContent(): ReactElement {
   const [tab, setTab] = useState(initial);
   const summary = useMemo(
     () => [
-      'IOC-based: AI extracts the indicators from an article and DEMC builds sweep queries.',
+      'IOC-based: AI extracts the indicators from an article and AgenticSOC builds sweep queries.',
       'Hypothesis-based: describe the behaviour and AI writes the queries for each platform.'
     ],
     []

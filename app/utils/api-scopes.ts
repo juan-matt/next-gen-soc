@@ -1,4 +1,4 @@
-// DEMC API scopes and endpoints (shared by the server and the API Access page).
+// AgenticSOC API scopes and endpoints (shared by the server and the API Access page).
 
 export const API_SCOPES = [
   { scope: 'incidents:write', label: 'Send incidents', help: 'Create, update and delete incidents for SOC Metrics.' },
@@ -115,7 +115,7 @@ export const INCIDENT_FIELDS: { name: string; required?: boolean; help: string }
   { name: 'externalId', required: true, help: 'Your id for the incident (unique per source). Sending it again updates the incident.' },
   { name: 'title', required: true, help: 'Short title.' },
   { name: 'detectedAt', required: true, help: 'When the alert was raised (ISO 8601).' },
-  { name: 'customerId', help: 'DEMC client id, code or name. Keys tied to a client always use that client.' },
+  { name: 'customerId', help: 'AgenticSOC client id, code or name. Keys tied to a client always use that client.' },
   { name: 'priority', help: 'P1-P4, or critical / high / medium / low.' },
   { name: 'verdict', help: 'true_positive, false_positive or benign.' },
   { name: 'status / isClosed', help: 'Free status text; isClosed true once closed.' },

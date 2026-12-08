@@ -31,7 +31,7 @@ export const sendLogAbsence = async (
     cc
   } = params;
 
-  const subject = `[DEMC] Log Absence - ${logType ?? 'UNKNOWN'} - ${hostname ?? ipAddress ?? assetId} - ${ticketKey ?? alertId}`;
+  const subject = `[AgenticSOC] Log Absence - ${logType ?? 'UNKNOWN'} - ${hostname ?? ipAddress ?? assetId} - ${ticketKey ?? alertId}`;
   const statusChip =
     status === 'open'
       ? `<span style="background-color: #dc2626; ${chipStyle}">ALERT OPEN</span>`

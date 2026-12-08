@@ -7,7 +7,7 @@ import prisma from '@/utils/prisma';
 //   admins    required for users with any *.manage permission
 //   everyone  required for every user
 // A user who must have 2FA gets `graceDays` from when the policy was set (or
-// from when the account was created, if later); after that DEMC only lets them
+// from when the account was created, if later); after that AgenticSOC only lets them
 // open Account > Security until they set it up.
 
 export type MfaPolicy = 'off' | 'admins' | 'everyone';
@@ -77,7 +77,7 @@ const requirementCache = new Map<string, { at: number; value: IMfaRequirement }>
 export const mfaRequirement = async (userId: string, fresh = false): Promise<IMfaRequirement> => {
   const policy = await getSecurityPolicy();
   const none: IMfaRequirement = { policy: policy.mfaPolicy, required: false, enabled: false, deadline: null, overdue: false };
-  if (isDemoMode()) return none; // demo users are copies; the main DEMC enforces at login
+  if (isDemoMode()) return none; // demo users are copies; the main AgenticSOC enforces at login
   const hit = requirementCache.get(userId);
   if (!fresh && hit && Date.now() - hit.at < 10_000) return hit.value;
 

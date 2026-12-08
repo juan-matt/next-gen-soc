@@ -524,7 +524,7 @@ export default function UseCaseDetectionPage(): ReactElement {
         separator={<NavigateNextIcon fontSize="small" />}
         className="items-center pb-2 select-none"
       >
-        <Box className="text-sm">DEMC</Box>
+        <Box className="text-sm">AgenticSOC</Box>
         <Box className="text-sm"><T>Use Case</T></Box>
         <Box className="text-sm font-bold"><T>Detection</T></Box>
       </Breadcrumbs>

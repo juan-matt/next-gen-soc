@@ -88,7 +88,7 @@ export default function RuleDraftDetailPage(): ReactElement {
   return (
     <Box className="space-y-3">
       <Breadcrumbs separator={<NavigateNextIcon fontSize="small" />} className="items-center pb-2 select-none">
-        <Box className="text-sm">DEMC</Box>
+        <Box className="text-sm">AgenticSOC</Box>
         <Box className="text-sm">
           <T>Use Case</T>
         </Box>
@@ -282,7 +282,7 @@ export default function RuleDraftDetailPage(): ReactElement {
               {notes.baseline.author ? ` (${notes.baseline.author})` : ''}
               {notes.baseline.translated ? ` · ${t('translated from {lang}', { lang: notes.baseline.language })}` : ''}
               {'. '}
-              {t('DEMC AI adapted it to the client and our conventions.')}
+              {t('AgenticSOC AI adapted it to the client and our conventions.')}
             </Alert>
           ) : null}
           <Box className="grid gap-4 text-sm" sx={{ gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' } }}>

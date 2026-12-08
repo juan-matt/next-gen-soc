@@ -65,7 +65,7 @@ export default apiHandler({
     res.status(200).json({ isSuccess: true, message: 'OK', data: await overview() });
   },
   PUT: async (req, res, session) => {
-    if (isDemoMode()) throw new ApiError(400, 'Change the security policy in the main DEMC.');
+    if (isDemoMode()) throw new ApiError(400, 'Change the security policy in the main AgenticSOC.');
     const body = (req.body ?? {}) as Record<string, unknown>;
     const policy = await saveSecurityPolicy({ mfaPolicy: body.mfaPolicy, graceDays: body.graceDays }, session.id!);
     res.status(200).json({

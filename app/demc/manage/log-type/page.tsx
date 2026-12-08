@@ -69,7 +69,7 @@ export default function ManageLogTypePage(): ReactElement {
         separator={<NavigateNextIcon fontSize="small" />}
         className="items-center pb-2 select-none"
       >
-        <Box className="text-sm">DEMC</Box>
+        <Box className="text-sm">AgenticSOC</Box>
         <Box className="text-sm"><T>Manage</T></Box>
         <Box className="text-sm font-bold"><T>Log Type</T></Box>
       </Breadcrumbs>

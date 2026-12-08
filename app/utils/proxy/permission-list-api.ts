@@ -549,7 +549,7 @@ export const PUBLIC_LIST_API: string[] = [
   '/api/auth/2fa',
   // OAuth return from detections.ai: checked by its one-time state.
   '/api/integration/detections-ai/callback',
-  // DEMC API: authenticated by API key inside the route (app/utils/public-api.ts).
+  // AgenticSOC API: authenticated by API key inside the route (app/utils/public-api.ts).
   '/api/v1/',
   // MCP server + its OAuth endpoints: bearer token / PKCE checked inside (app/utils/mcp-server.ts).
   '/api/mcp-public/'

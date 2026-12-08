@@ -1194,7 +1194,7 @@ function SecopsConnectorSection({ canManage }: { canManage: boolean }): ReactEle
         Google&apos;s hosted SecOps MCP server (cases, alerts, UDM search), used by Threat Intel
         &gt; SecOps Cases &amp; Alerts and by &quot;Run in SecOps&quot; on hunts. Each customer
         connects with its own service account set here, separate from the customer&apos;s SecOps
-        settings in Manage &gt; Customer. Keys are stored encrypted. DEMC never changes, comments
+        settings in Manage &gt; Customer. Keys are stored encrypted. AgenticSOC never changes, comments
         on or closes cases and alerts.
       </Box>
       <CustomTable<ISecopsConnection> columns={columns} data={data ?? []} isLoading={isLoading} />
@@ -1426,7 +1426,7 @@ export default function AdminAiProviderPage(): ReactElement {
         separator={<NavigateNextIcon fontSize="small" />}
         className="items-center pb-2 select-none"
       >
-        <Box className="text-sm">DEMC</Box>
+        <Box className="text-sm">AgenticSOC</Box>
         <Box className="text-sm"><T>Admin</T></Box>
         <Box className="text-sm font-bold"><T>AI Provider</T></Box>
       </Breadcrumbs>

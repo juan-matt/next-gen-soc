@@ -5,7 +5,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import 'server-only';
 
 // detections.ai (Admin > Integrations): its MCP server uses OAuth 2.1 with
-// dynamic client registration and PKCE. An admin connects once; DEMC keeps
+// dynamic client registration and PKCE. An admin connects once; AgenticSOC keeps
 // the tokens encrypted and refreshes them. Used read-only: search detections
 // and read their rule text (rule drafts use one as the baseline).
 
@@ -70,7 +70,7 @@ const postForm = async (path: string, form: Record<string, string>): Promise<Rec
 
 // ===== Connect (OAuth) =====
 
-// Registers DEMC as an OAuth client (once per redirect URL) and returns the
+// Registers AgenticSOC as an OAuth client (once per redirect URL) and returns the
 // detections.ai sign-in URL for the admin's browser.
 export const startConnect = async (userName: string): Promise<string> => {
   if (!process.env.MAIN_URL) throw new DetectionsAiError('MAIN_URL is not set on the server.');
@@ -81,7 +81,7 @@ export const startConnect = async (userName: string): Promise<string> => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({
-        client_name: 'DEMC',
+        client_name: 'AgenticSOC',
         redirect_uris: [redirectUri()],
         grant_types: ['authorization_code', 'refresh_token'],
         response_types: ['code'],
@@ -235,7 +235,7 @@ export const callDetectionsAi = async <T = unknown>(tool: ReadTool, args: Record
 };
 
 export const testDetectionsAi = async (): Promise<string> => {
-  const data = await callDetectionsAi<{ workspaces?: { name: string }[] }>('list_workspaces', { intent: 'DEMC connection test', limit: 25 });
+  const data = await callDetectionsAi<{ workspaces?: { name: string }[] }>('list_workspaces', { intent: 'AgenticSOC connection test', limit: 25 });
   const names = (data.workspaces ?? []).map((w) => w.name);
   return `Connected: ${names.length} workspace(s)${names.length ? ` (${names.slice(0, 5).join(', ')})` : ''}.`;
 };
@@ -289,13 +289,13 @@ export const findBaseline = async (input: { name: string; techniques: string[]; 
       ...attempt,
       limit: 5,
       sort: 'relevance',
-      intent: 'DEMC rule draft: find a published detection to use as the baseline'
+      intent: 'AgenticSOC rule draft: find a published detection to use as the baseline'
     });
     const hit = found.detections?.[0];
     if (!hit) continue;
     const full = await callDetectionsAi<{ detections?: { id: string; title: string; url: string; author: string | null; language: string; content: string; mitre_ids?: string[]; workspace?: { name?: string } | null }[] }>(
       'get_detections',
-      { detection_ids: [hit.id], intent: 'DEMC rule draft: read the baseline rule text' }
+      { detection_ids: [hit.id], intent: 'AgenticSOC rule draft: read the baseline rule text' }
     );
     const d = full.detections?.[0];
     if (!d?.content) continue;

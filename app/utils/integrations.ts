@@ -11,7 +11,7 @@ import 'server-only';
 // browser. Jira falls back to JIRA_URL / JIRA_USERNAME / JIRA_KEY when
 // nothing is saved yet.
 
-// builtin: the SearXNG container in the DEMC stack (SEARXNG_URL), the default.
+// builtin: the SearXNG container in the AgenticSOC stack (SEARXNG_URL), the default.
 export type WebSearchProvider = 'builtin' | 'tavily' | 'brave' | 'searxng';
 export const WEB_SEARCH_PROVIDERS: WebSearchProvider[] = ['builtin', 'tavily', 'brave', 'searxng'];
 

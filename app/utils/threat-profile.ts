@@ -775,7 +775,7 @@ export const buildProfilePdf = async (profile: IThreatProfile): Promise<Buffer> 
   const doc = {
     pageSize: 'A4',
     pageMargins: [56, 56, 56, 56],
-    info: { title: exportTitle(profile.title), creator: GENERATED_BY, producer: 'DEMC' },
+    info: { title: exportTitle(profile.title), creator: GENERATED_BY, producer: 'AgenticSOC' },
     defaultStyle: { font: 'Roboto', fontSize: 10, lineHeight: 1.15 },
     styles: {
       title: { fontSize: 22, bold: true, color: '#1F3864', margin: [0, 0, 0, 6] },

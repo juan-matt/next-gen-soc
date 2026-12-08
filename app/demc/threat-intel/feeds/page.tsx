@@ -191,7 +191,7 @@ export default function ThreatFeedsPage(): ReactElement {
   return (
     <Box className="space-y-3">
       <Breadcrumbs separator={<NavigateNextIcon fontSize="small" />} className="items-center pb-2 select-none">
-        <Box className="text-sm">DEMC</Box>
+        <Box className="text-sm">AgenticSOC</Box>
         <Box className="text-sm">
           <T>Threat Intel</T>
         </Box>
@@ -206,7 +206,7 @@ export default function ThreatFeedsPage(): ReactElement {
               {t('Global threat intelligence feeds')}
             </Box>
             <Box className="text-sm">
-              {t('Public lists DEMC downloads on a schedule: exploited CVEs, botnet C2 servers, malicious IP addresses and phishing / malware URLs. Only downloads: nothing is sent to the feeds. The IP / URL check (Other > AbuseIPDB) looks values up here.')}
+              {t('Public lists AgenticSOC downloads on a schedule: exploited CVEs, botnet C2 servers, malicious IP addresses and phishing / malware URLs. Only downloads: nothing is sent to the feeds. The IP / URL check (Other > AbuseIPDB) looks values up here.')}
             </Box>
           </Box>
           {canManage ? (

@@ -71,7 +71,7 @@ export const verifyTotp = (secret: string, code: string, afterStep: number | nul
   return null;
 };
 
-export const otpauthUri = (secret: string, account: string, issuer = 'DEMC'): string =>
+export const otpauthUri = (secret: string, account: string, issuer = 'AgenticSOC'): string =>
   `otpauth://totp/${encodeURIComponent(`${issuer}:${account}`)}?secret=${secret}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=${DIGITS}&period=${STEP_SECONDS}`;
 
 // ----- Recovery codes -----

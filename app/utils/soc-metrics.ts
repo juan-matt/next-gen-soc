@@ -4,8 +4,8 @@ import { jiraConfigured } from '@/utils/integrations';
 import prisma from '@/utils/prisma';
 import 'server-only';
 
-// SOC Metrics: incidents from Jira, Google SecOps, DEMC ticket checking and
-// the DEMC API are stored in soc_incidents; every figure is worked out here.
+// SOC Metrics: incidents from Jira, Google SecOps, AgenticSOC ticket checking and
+// the AgenticSOC API are stored in soc_incidents; every figure is worked out here.
 
 export const PRIORITIES = ['P1', 'P2', 'P3', 'P4'] as const;
 export type Priority = (typeof PRIORITIES)[number];
@@ -356,7 +356,7 @@ const loadIncidents = async (where: { from?: Date; to?: Date; customerId?: strin
     take: 50_000
   });
   if (where.source) return rows;
-  // The same incident can come from several sources: Jira wins over the DEMC
+  // The same incident can come from several sources: Jira wins over the AgenticSOC
   // ticket record of the same key, and over the SecOps case it was raised from.
   const jiraKeys = new Set(rows.filter((r) => r.source === 'jira').map((r) => r.externalId));
   const linkedCases = new Set(rows.filter((r) => r.caseId && r.source !== 'secops').map((r) => r.caseId as string));
@@ -559,7 +559,7 @@ const backlogAging = (open: Incident[]) => {
   });
 };
 
-// AI triage runs (DEMC alert triage) in the period, and how often the AI
+// AI triage runs (AgenticSOC alert triage) in the period, and how often the AI
 // verdict matched the analyst's final verdict on the same case or alert.
 // escalate ~ true positive; close ~ false positive or benign; investigate is
 // left out of the agreement figure.
@@ -801,7 +801,7 @@ export const computeSocMetrics = async (query: IMetricsQuery) => {
 
 export type ISocMetrics = Awaited<ReturnType<typeof computeSocMetrics>>;
 
-// Incident rows as sent to the browser or the DEMC API.
+// Incident rows as sent to the browser or the AgenticSOC API.
 // Drill-through filters from the dashboard: exact values of one field.
 export const INCIDENT_FILTER_FIELDS = ['priority', 'useCase', 'ruleName', 'logSource', 'assignee', 'tactic'] as const;
 export type IncidentFilterField = (typeof INCIDENT_FILTER_FIELDS)[number];

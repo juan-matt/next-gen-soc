@@ -84,7 +84,7 @@ export interface IThreatProfileDraft {
   sources: { title: string; url: string }[];
 }
 
-// Worked out by DEMC from the detection rule library, not by the AI.
+// Worked out by AgenticSOC from the detection rule library, not by the AI.
 export interface ITechniqueCoverage {
   id: string;
   name: string | null;
@@ -137,8 +137,8 @@ export const sourceLabels = (sources: string[]): string[] => {
   return labels.length ? [...new Set(labels)] : [NO_SOURCE_LABEL];
 };
 
-// Looked up by DEMC in the MISP from Admin > Integrations (not by the AI,
-// and never sent to it). Event titles stay in DEMC; exports show counts only.
+// Looked up by AgenticSOC in the MISP from Admin > Integrations (not by the AI,
+// and never sent to it). Event titles stay in AgenticSOC; exports show counts only.
 export interface IProfileMisp {
   days: number;
   orgEvents: { id: string; info: string; date: string | null; url: string }[];

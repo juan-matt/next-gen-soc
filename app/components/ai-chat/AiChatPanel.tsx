@@ -239,7 +239,7 @@ export default function AiChatPanel(props: {
         {messages.length === 0 ? (
           <Box className="space-y-3 pt-2">
             <Box className="text-sm">
-              {t('Ask about DEMC data: clients, assets, ingestion SLA, detection rules, threat intel, hunts, threat models, tickets, and Google SecOps cases, alerts and UDM search. Read-only.')}
+              {t('Ask about AgenticSOC data: clients, assets, ingestion SLA, detection rules, threat intel, hunts, threat models, tickets, and Google SecOps cases, alerts and UDM search. Read-only.')}
             </Box>
             {tools && !tools.provider ? (
               <Alert severity="warning">{t('No AI provider is active. Add one in Admin > AI Provider.')}</Alert>
@@ -280,7 +280,7 @@ export default function AiChatPanel(props: {
           multiline
           maxRows={6}
           size="small"
-          placeholder={t('Ask DEMC AI... (Enter to send, Shift+Enter for a new line)')}
+          placeholder={t('Ask AgenticSOC AI... (Enter to send, Shift+Enter for a new line)')}
           value={text}
           autoFocus={props.autoFocus}
           onChange={(event): void => setText(event.target.value)}

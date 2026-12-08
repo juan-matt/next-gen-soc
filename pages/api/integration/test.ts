@@ -51,7 +51,7 @@ export default apiHandler({
       const provider = String(body.provider ?? 'builtin') as WebSearchProvider;
       if (!WEB_SEARCH_PROVIDERS.includes(provider)) throw new ApiError(400, 'Choose a search backend first.');
       const builtin = builtinSearchConfig();
-      if (provider === 'builtin' && !builtin) throw new ApiError(400, 'The built-in SearXNG is not part of this DEMC stack (SEARXNG_URL is empty).');
+      if (provider === 'builtin' && !builtin) throw new ApiError(400, 'The built-in SearXNG is not part of this AgenticSOC stack (SEARXNG_URL is empty).');
       const stored = await getWebSearchConfig();
       const apiKey = bodyString(body, 'apiKey', 2000) || (stored?.provider === provider ? stored.apiKey : '');
       const url =
@@ -180,8 +180,8 @@ export default apiHandler({
       };
       try {
         await sendWith(config, {
-          subject: 'DEMC test email',
-          html: `<p>This is a test email from DEMC (Admin &gt; Integrations &gt; Email).</p><p>Sent through <b>${input.provider}</b> from <b>${input.fromEmail}</b> at ${new Date().toISOString()}.</p><p><em>This mailbox does not take replies.</em></p>`,
+          subject: 'AgenticSOC test email',
+          html: `<p>This is a test email from AgenticSOC (Admin &gt; Integrations &gt; Email).</p><p>Sent through <b>${input.provider}</b> from <b>${input.fromEmail}</b> at ${new Date().toISOString()}.</p><p><em>This mailbox does not take replies.</em></p>`,
           to: [testTo]
         });
       } catch (error) {

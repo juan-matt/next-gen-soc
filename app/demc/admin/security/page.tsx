@@ -97,7 +97,7 @@ export default function SecurityPage(): ReactElement {
   return (
     <Box className="space-y-3">
       <Breadcrumbs separator={<NavigateNextIcon fontSize="small" />} className="items-center pb-2 select-none">
-        <Box className="text-sm">DEMC</Box>
+        <Box className="text-sm">AgenticSOC</Box>
         <Box className="text-sm">
           <T>Admin</T>
         </Box>
@@ -118,7 +118,7 @@ export default function SecurityPage(): ReactElement {
           </Box>
 
           <Section title={t('Two-factor authentication policy')}>
-            {data.demo ? <Alert severity="info">{t('Change the security policy in the main DEMC.')}</Alert> : null}
+            {data.demo ? <Alert severity="info">{t('Change the security policy in the main AgenticSOC.')}</Alert> : null}
             <RadioGroup value={policy} onChange={(e): void => setPolicy(e.target.value as MfaPolicy)}>
               <FormControlLabel value="off" control={<Radio size="small" />} label={t('Off: 2FA is optional')} />
               <FormControlLabel

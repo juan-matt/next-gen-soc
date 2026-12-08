@@ -489,7 +489,7 @@ function Hunting(props: { r: IIocCheckResult }): ReactElement {
         <Paper variant="outlined" className="p-4">
           <Label>{t('Perimeter blocking commands')}</Label>
           <Box className="mt-1 mb-3 text-sm" sx={{ color: 'text.secondary' }}>
-            {t('Templates to review before use. DEMC does not run them.')}
+            {t('Templates to review before use. AgenticSOC does not run them.')}
           </Box>
           <Box className="grid gap-3" sx={{ gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr' } }}>
             {r.block.map((b) => (

@@ -5,7 +5,7 @@ import 'server-only';
 // Email form → settings. Secrets: undefined keeps the stored one.
 const emailInput = (body: Record<string, unknown>) => {
   const provider = String(body.provider ?? '') as EmailProvider;
-  if (!EMAIL_PROVIDERS.includes(provider)) throw new ApiError(400, 'Choose how DEMC sends email.');
+  if (!EMAIL_PROVIDERS.includes(provider)) throw new ApiError(400, 'Choose how AgenticSOC sends email.');
   const smtp = (body.smtp ?? {}) as Record<string, unknown>;
   const m365 = (body.microsoft365 ?? {}) as Record<string, unknown>;
   const mailtrap = (body.mailtrap ?? {}) as Record<string, unknown>;

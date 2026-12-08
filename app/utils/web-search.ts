@@ -16,7 +16,7 @@ import 'server-only';
 
 // Web research for any AI provider. Providers with a built-in web search
 // (Anthropic, Gemini, OpenRouter, OpenAI) search by themselves. For the
-// others (OpenAI-compatible gateways, Azure, Ollama, ...) DEMC searches with
+// others (OpenAI-compatible gateways, Azure, Ollama, ...) AgenticSOC searches with
 // the backend set in Admin > Integrations (Tavily, Brave or SearXNG), reads
 // the top pages and lets the AI write the notes from them.
 
@@ -180,7 +180,7 @@ const webResearchLocal = async (
 // Web research always runs with the default AI provider, whatever it is
 // (direct or through a proxy). A provider with its own web search uses it;
 // otherwise, or when that returns no sources (a proxy that drops the tool),
-// DEMC searches with the backend from Admin > Integrations (by default the
+// AgenticSOC searches with the backend from Admin > Integrations (by default the
 // SearXNG container in the stack).
 export const getWebSearchLlm = async (): Promise<ILlmConfig | null> => {
   const active = await getActiveLlm();

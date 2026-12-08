@@ -29,7 +29,7 @@ export const UseCaseDetectionDetailUtilityTab = (
     return `rule ${props.useCase.name!.replace(/[^a-zA-Z0-9_]/g, '_')} {
   
   meta:
-    author = "DEMC"
+    author = "AgenticSOC"
     description = "${escapeYaraL(props.useCase.description ?? '')}"
     severity = "${(props.useCase.severity ?? '').toUpperCase()}"
     classification = "${escapeYaraL(props.useCase.classification ?? '')}"

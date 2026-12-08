@@ -1,4 +1,4 @@
-# DEMC — Next.js web app + Express scheduler (same image, different command)
+# AgenticSOC — Next.js web app + Express scheduler (same image, different command)
 FROM node:22-bookworm-slim AS deps
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates \

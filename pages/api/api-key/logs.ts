@@ -1,7 +1,7 @@
 import { apiHandler } from '@/utils/api-handler';
 import prisma from '@/utils/prisma';
 
-// The latest DEMC API requests (kept 30 days).
+// The latest AgenticSOC API requests (kept 30 days).
 export default apiHandler({
   GET: async (req, res) => {
     const keyId = typeof req.query.keyId === 'string' && req.query.keyId ? req.query.keyId : null;

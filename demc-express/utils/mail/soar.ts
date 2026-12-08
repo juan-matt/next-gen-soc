@@ -18,7 +18,7 @@ export const sendSOARIntegrationUpdate = async (
   label: string = 'Integration'
 ): Promise<void> => {
   const labelLower = label.toLowerCase();
-  const subject = `[DEMC] ${convertFullDate(new Date())} - ${updates.length} SOAR ${labelLower}${updates.length > 1 ? 's need updates' : ' needs an update'}`;
+  const subject = `[AgenticSOC] ${convertFullDate(new Date())} - ${updates.length} SOAR ${labelLower}${updates.length > 1 ? 's need updates' : ' needs an update'}`;
 
   const rows = updates
     .map(

@@ -90,7 +90,7 @@ function AiChatPage(): ReactElement {
         <Box className="flex items-center gap-2 border-b px-3 py-2" sx={{ borderColor: 'divider' }}>
           <AiIcon color="secondary" fontSize="small" />
           <Box className="truncate text-sm font-semibold">
-            {chatId ? chats?.find((c) => c.id === chatId)?.title ?? 'DEMC AI' : t('New chat')}
+            {chatId ? chats?.find((c) => c.id === chatId)?.title ?? 'AgenticSOC AI' : t('New chat')}
           </Box>
           <Box className="ml-auto hidden text-xs sm:block" sx={{ color: 'text.secondary' }}>
             {t('Read-only. Tip: Ctrl+K opens the chat on any page.')}

@@ -1,7 +1,7 @@
 #!/bin/sh
 # One-shot for the demo container (Other > Demo Environment): create/update the
 # demo database schemas, seed menus and permissions (no admin user: accounts are
-# copied from the main DEMC on entry), then rebuild the sample data.
+# copied from the main AgenticSOC on entry), then rebuild the sample data.
 set -e
 case "$DATABASE_NAME" in *demo*) ;; *) echo "[init-demo] DATABASE_NAME must be a demo database"; exit 1 ;; esac
 echo "[init-demo] Pushing main schema to $DATABASE_NAME..."

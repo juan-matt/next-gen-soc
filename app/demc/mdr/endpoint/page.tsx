@@ -389,7 +389,7 @@ export default function MDREndpointPage(): ReactElement {
         separator={<NavigateNextIcon fontSize="small" />}
         className="items-center pb-2 select-none"
       >
-        <Box className="text-sm">DEMC</Box>
+        <Box className="text-sm">AgenticSOC</Box>
         <Box className="text-sm"><T>MDR</T></Box>
         <Box className="text-sm font-bold"><T>Endpoint</T></Box>
       </Breadcrumbs>

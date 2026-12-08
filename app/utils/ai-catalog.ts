@@ -3,7 +3,7 @@ import prisma from '@/utils/prisma';
 import { getSecopsTarget, listSecopsClients, listTools, SECOPS_OPS, SecopsOp } from '@/utils/secops-mcp';
 import 'server-only';
 
-// Admin > AI MCP & Agent: what the AI features of DEMC can call. Built from
+// Admin > AI MCP & Agent: what the AI features of AgenticSOC can call. Built from
 // the code (chat tools, SecOps operations) so the page cannot drift from it.
 
 export type Access = 'Read' | 'Write';
@@ -39,7 +39,7 @@ const SECOPS_OP_INFO: Record<SecopsOp, { description: string; usedBy: string[] }
 const CHAT_PAGE = '/demc/other/ai-chat';
 
 // AI features ("agents"). "Tool calling": the AI chooses the tools. "Pipeline":
-// DEMC runs fixed steps and gives the AI only what they returned.
+// AgenticSOC runs fixed steps and gives the AI only what they returned.
 export const AI_AGENTS: {
   name: string;
   description: string;
@@ -60,11 +60,11 @@ export const AI_AGENTS: {
   },
   {
     name: 'Alert triage',
-    description: 'Triage of a SecOps case or alert: reads the case and alerts, finds the raw events, searches the entities around the alert time, adds reputation, then the AI returns the verdict JSON. Started by the SOAR playbook (POST /api/v1/triage) or from the SecOps page. The playbook posts the result, DEMC does not.',
+    description: 'Triage of a SecOps case or alert: reads the case and alerts, finds the raw events, searches the entities around the alert time, adds reputation, then the AI returns the verdict JSON. Started by the SOAR playbook (POST /api/v1/triage) or from the SecOps page. The playbook posts the result, AgenticSOC does not.',
     mode: 'Pipeline',
     where: 'API /api/v1/triage, Threat Intel > SecOps',
     path: '/demc/threat-intel/secops',
-    tools: ['secops:getCase', 'secops:listCaseAlerts', 'secops:listCaseComments', 'secops:getAlert', 'secops:udmSearch', 'MISP', 'AbuseIPDB', 'DEMC threat intel (IOCs)'],
+    tools: ['secops:getCase', 'secops:listCaseAlerts', 'secops:listCaseComments', 'secops:getAlert', 'secops:udmSearch', 'MISP', 'AbuseIPDB', 'AgenticSOC threat intel (IOCs)'],
     access: 'Read'
   },
   {
@@ -132,7 +132,7 @@ export const AI_AGENTS: {
   }
 ];
 
-// Names that change SecOps. DEMC never calls them; listed when the server has them.
+// Names that change SecOps. AgenticSOC never calls them; listed when the server has them.
 const WRITE_RE = /^(create|update|delete|close|add|remove|set|assign|execute|run|post|patch|enable|disable|merge|reopen)_|_(update|create|delete)$/i;
 const toolAccess = (name: string, annotations?: { readOnlyHint?: boolean }): Access =>
   annotations?.readOnlyHint === true ? 'Read' : annotations?.readOnlyHint === false || WRITE_RE.test(name) ? 'Write' : 'Read';
@@ -175,7 +175,7 @@ export const aiCatalog = async () => {
   };
 };
 
-// Every tool the client's SecOps MCP server offers (tools/list), and whether DEMC uses it.
+// Every tool the client's SecOps MCP server offers (tools/list), and whether AgenticSOC uses it.
 export const secopsServerTools = async (customerId: string) => {
   const target = await getSecopsTarget(customerId);
   const tools = await listTools(target);

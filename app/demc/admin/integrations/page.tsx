@@ -65,7 +65,7 @@ function TestAlert(props: { result: TestResult }): ReactElement | null {
 }
 
 const SEARCH_OPTIONS: { value: SearchProvider; label: string; hint: string }[] = [
-  { value: 'builtin', label: 'SearXNG (built-in)', hint: 'The SearXNG server inside the DEMC stack. No key needed. Recommended.' },
+  { value: 'builtin', label: 'SearXNG (built-in)', hint: 'The SearXNG server inside the AgenticSOC stack. No key needed. Recommended.' },
   { value: 'tavily', label: 'Tavily', hint: 'Search API made for AI research. Get a key at tavily.com (free monthly credits).' },
   { value: 'brave', label: 'Brave Search', hint: 'Brave Search API. Get a key at api-dashboard.search.brave.com.' },
   { value: 'searxng', label: 'SearXNG (other server)', hint: 'Another SearXNG server, with the JSON format turned on. No key needed.' }
@@ -291,7 +291,7 @@ export default function IntegrationsPage(): ReactElement {
   };
 
   const saveEmail = async (remove = false): Promise<void> => {
-    if (remove && !window.confirm(t('Remove the email settings? DEMC stops sending email (or goes back to the server environment).'))) return;
+    if (remove && !window.confirm(t('Remove the email settings? AgenticSOC stops sending email (or goes back to the server environment).'))) return;
     const response = await act('email-save', 'put', '/api/integration', remove ? { type: 'email', remove: true } : { type: 'email', ...email }, 'Saving...');
     if (response.isSuccess) {
       setEmailTest(null);
@@ -333,7 +333,7 @@ export default function IntegrationsPage(): ReactElement {
   return (
     <Box className="space-y-3">
       <Breadcrumbs separator={<NavigateNextIcon fontSize="small" />} className="items-center pb-2 select-none">
-        <Box className="text-sm">DEMC</Box>
+        <Box className="text-sm">AgenticSOC</Box>
         <Box className="text-sm">
           <T>Admin</T>
         </Box>
@@ -350,7 +350,7 @@ export default function IntegrationsPage(): ReactElement {
 
       <Section
         title="Email"
-        subtitle="One sender (for example noreply@your-domain) for every email DEMC sends: Broadcast, secret key expiry reminders, SOAR update notices and log absence alerts."
+        subtitle="One sender (for example noreply@your-domain) for every email AgenticSOC sends: Broadcast, secret key expiry reminders, SOAR update notices and log absence alerts."
         status={
           !data ? null : data.email.source === 'none' ? (
             <Chip size="small" label={t('Not set')} />
@@ -401,7 +401,7 @@ export default function IntegrationsPage(): ReactElement {
           <TextField
             size="small"
             label={t('Sender name')}
-            placeholder="DEMC - Security Operations"
+            placeholder="AgenticSOC - Security Operations"
             value={email.fromName}
             onChange={(e): void => setEmail({ ...email, fromName: e.target.value })}
             slotProps={{ inputLabel: { shrink: true } }}
@@ -624,7 +624,7 @@ export default function IntegrationsPage(): ReactElement {
 
       <Section
         title="Web search"
-        subtitle="Lets every AI model search the web for Threat Modelling and Find Articles with AI, directly or through a proxy. DEMC searches, reads the top pages, and the default AI provider writes the notes. Providers with their own web search use it first."
+        subtitle="Lets every AI model search the web for Threat Modelling and Find Articles with AI, directly or through a proxy. AgenticSOC searches, reads the top pages, and the default AI provider writes the notes. Providers with their own web search use it first."
         status={
           searchReady ? (
             <Chip size="small" color="success" variant="outlined" label={t(SEARCH_OPTIONS.find((o) => o.value === data?.webSearch.provider)?.label ?? '')} />
@@ -758,7 +758,7 @@ export default function IntegrationsPage(): ReactElement {
         <Box className="text-sm">
           {data?.detectionsAi?.connected
             ? t('Connected by {who} on {date}.', { who: data.detectionsAi.connectedBy ?? '-', date: data.detectionsAi.connectedAt ? new Date(data.detectionsAi.connectedAt).toLocaleString() : '-' })
-            : t('Connect signs you in to detections.ai and lets DEMC read detections with your access. The token is stored encrypted and refreshed by DEMC.')}
+            : t('Connect signs you in to detections.ai and lets AgenticSOC read detections with your access. The token is stored encrypted and refreshed by AgenticSOC.')}
         </Box>
         {data?.detectionsAi?.lastError ? <Alert severity="warning" className="mt-2">{data.detectionsAi.lastError}</Alert> : null}
         <TestAlert result={detectionsTest} />

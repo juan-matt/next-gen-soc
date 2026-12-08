@@ -66,7 +66,7 @@ const LoginPageContent = () => {
           sx={{ backgroundColor: 'background.paper' }}
         >
           <Box className="flex items-start justify-center">
-            <Box className="flex min-w-28 items-center justify-end pr-4">
+            <Box className="flex items-center justify-center">
               <Image
                 src="/aisoc.svg"
                 alt="AISOC Next Gen logo"
@@ -74,18 +74,6 @@ const LoginPageContent = () => {
                 height={48}
                 priority
                 unoptimized
-              />
-            </Box>
-            <Box
-              className="flex min-w-28 items-center border-l pl-3"
-              sx={{ borderColor: 'divider' }}
-            >
-              <Image
-                src="/demc.png"
-                alt="DEMC logo"
-                width={52}
-                height={64}
-                priority
               />
             </Box>
           </Box>

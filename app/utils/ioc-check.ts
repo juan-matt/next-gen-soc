@@ -14,9 +14,9 @@ import {
 import axios from 'axios';
 import 'server-only';
 
-// IP / domain / URL / CVE check: runs every source DEMC has and scores the
-// result. "quick" only uses what DEMC already holds (downloaded feeds, MISP,
-// DEMC threat intel, AbuseIPDB). "deep" also asks public services
+// IP / domain / URL / CVE check: runs every source AgenticSOC has and scores the
+// result. "quick" only uses what AgenticSOC already holds (downloaded feeds, MISP,
+// AgenticSOC threat intel, AbuseIPDB). "deep" also asks public services
 // (Shodan InternetDB, GreyNoise, SANS ISC, ipinfo, DNS, RDAP, crt.sh,
 // FIRST EPSS, CVE.org, PoC-in-GitHub), which receive the checked value, and
 // pivots from a domain or URL to its IP address.
@@ -125,7 +125,7 @@ export const isPrivateIp = (ip: string): boolean =>
 
 // ===== Helpers =====
 
-const UA = { 'User-Agent': 'DEMC-IOC-Check/1.0' };
+const UA = { 'User-Agent': 'AgenticSOC-IOC-Check/1.0' };
 const http = axios.create({ timeout: 20_000, headers: UA });
 const errText = (error: unknown): string =>
   axios.isAxiosError(error)
@@ -211,7 +211,7 @@ const feedModules = async (hits: IFeedHit[], sourceIds: string[], pivot: string 
   });
 };
 
-// ===== MISP and DEMC threat intel (local / own) =====
+// ===== MISP and AgenticSOC threat intel (local / own) =====
 
 const mispModule = async (value: string, pivot: string | null): Promise<IModuleResult | null> => {
   const config = await getMispConfig();
@@ -245,7 +245,7 @@ const mispModule = async (value: string, pivot: string | null): Promise<IModuleR
 };
 
 const demcModule = async (value: string, pivot: string | null): Promise<IModuleResult> =>
-  timed(base('demc-ti', 'DEMC threat intel', 'reputation', false, pivot), async (m) => {
+  timed(base('demc-ti', 'AgenticSOC threat intel', 'reputation', false, pivot), async (m) => {
     const rows = await prisma.tiIocs.findMany({
       where: { value },
       select: { article: { select: { id: true, title: true, priority: true } } },
@@ -254,7 +254,7 @@ const demcModule = async (value: string, pivot: string | null): Promise<IModuleR
     if (!rows.length) {
       m.verdict = 'clean';
       m.score = 0;
-      m.summary = 'Not in any DEMC threat intel article.';
+      m.summary = 'Not in any AgenticSOC threat intel article.';
       return;
     }
     m.verdict = 'suspicious';
@@ -752,7 +752,7 @@ const buildRules = (type: IocType, value: string, ip: string | null, host: strin
           : `    $e.extensions.vulns.vulnerabilities.cve_id = "${value}"`;
   const yaral = `rule ${name} {
   meta:
-    author = "DEMC IOC check"
+    author = "AgenticSOC IOC check"
     description = "Activity involving ${esc(value)} (verdict: ${verdict})"
     severity = "${severity}"
   events:
@@ -762,10 +762,10 @@ ${yaraEvents}
 }`;
   const date = new Date().toISOString().slice(0, 10).replace(/-/g, '/');
   const sigma = host
-    ? `title: DEMC IOC match - ${host}
+    ? `title: AgenticSOC IOC match - ${host}
 status: experimental
 description: DNS query for ${host} (verdict ${verdict})
-author: DEMC IOC check
+author: AgenticSOC IOC check
 date: ${date}
 logsource:
   category: dns_query
@@ -775,10 +775,10 @@ detection:
   condition: selection
 level: ${severity.toLowerCase()}`
     : ip
-      ? `title: DEMC IOC match - ${ip}
+      ? `title: AgenticSOC IOC match - ${ip}
 status: experimental
 description: Network connection to ${ip} (verdict ${verdict})
-author: DEMC IOC check
+author: AgenticSOC IOC check
 date: ${date}
 logsource:
   category: network_connection
@@ -790,9 +790,9 @@ level: ${severity.toLowerCase()}`
       : '';
   const sid = 9_100_000 + (parseInt(valueHash(value).slice(0, 5), 16) % 90_000);
   const suricata = [
-    ip ? `alert ip $HOME_NET any -> ${ip} any (msg:"DEMC ${severity} traffic to ${host ?? ip}"; classtype:trojan-activity; sid:${sid}; rev:1;)` : '',
-    host ? `alert dns $HOME_NET any -> any any (msg:"DEMC ${severity} DNS query ${host}"; dns.query; content:"${host}"; nocase; endswith; sid:${sid + 1}; rev:1;)` : '',
-    host ? `alert tls $HOME_NET any -> $EXTERNAL_NET any (msg:"DEMC ${severity} TLS SNI ${host}"; tls.sni; content:"${host}"; nocase; endswith; sid:${sid + 2}; rev:1;)` : ''
+    ip ? `alert ip $HOME_NET any -> ${ip} any (msg:"AgenticSOC ${severity} traffic to ${host ?? ip}"; classtype:trojan-activity; sid:${sid}; rev:1;)` : '',
+    host ? `alert dns $HOME_NET any -> any any (msg:"AgenticSOC ${severity} DNS query ${host}"; dns.query; content:"${host}"; nocase; endswith; sid:${sid + 1}; rev:1;)` : '',
+    host ? `alert tls $HOME_NET any -> $EXTERNAL_NET any (msg:"AgenticSOC ${severity} TLS SNI ${host}"; tls.sni; content:"${host}"; nocase; endswith; sid:${sid + 2}; rev:1;)` : ''
   ]
     .filter(Boolean)
     .join('\n');
@@ -826,8 +826,8 @@ const buildBlock = (ip: string | null, host: string | null, type: IocType, value
         command: `config firewall address\n  edit "DEMC_BLOCK_${ip}"\n    set subnet ${ip} 255.255.255.255\n  next\nend\nconfig firewall addrgrp\n  edit "DEMC_BLOCKLIST"\n    append member "DEMC_BLOCK_${ip}"\n  next\nend`
       },
       { title: 'Palo Alto (PAN-OS CLI)', command: `set address DEMC_BLOCK_${ip} ip-netmask ${ip}/32\nset address-group DEMC_BLOCKLIST static DEMC_BLOCK_${ip}` },
-      { title: 'MikroTik RouterOS', command: `/ip firewall address-list add list=DEMC_BLOCK address=${ip} comment="DEMC IOC check"` },
-      { title: 'Windows Firewall (PowerShell)', command: `New-NetFirewallRule -DisplayName "DEMC block ${ip}" -Direction Outbound -RemoteAddress ${ip} -Action Block` },
+      { title: 'MikroTik RouterOS', command: `/ip firewall address-list add list=DEMC_BLOCK address=${ip} comment="AgenticSOC IOC check"` },
+      { title: 'Windows Firewall (PowerShell)', command: `New-NetFirewallRule -DisplayName "AgenticSOC block ${ip}" -Direction Outbound -RemoteAddress ${ip} -Action Block` },
       { title: 'Cloudflare WAF expression', command: `(ip.src eq ${ip})` }
     );
   }
@@ -976,7 +976,7 @@ export const runIocCheck = async (raw: string, mode: CheckMode, options: { skip?
 
   const mitre = [...tags]
     .filter((t) => MITRE[t])
-    .map((t) => ({ ...MITRE[t], reason: t, source: hits.find((m) => m.summary)?.name ?? 'DEMC' }))
+    .map((t) => ({ ...MITRE[t], reason: t, source: hits.find((m) => m.summary)?.name ?? 'AgenticSOC' }))
     .filter((m, i, all) => all.findIndex((x) => x.id === m.id) === i);
   for (const m of mitre) {
     m.source =
@@ -986,7 +986,7 @@ export const runIocCheck = async (raw: string, mode: CheckMode, options: { skip?
             .filter((h) => (m.reason === 'botnet-c2' ? /feodo|sslbl|threatfox/.test(h.id) : m.reason === 'phishing' ? /openphish/.test(h.id) : true))
             .map((h) => h.name)
             .slice(0, 2)
-            .join(' + ') || 'DEMC';
+            .join(' + ') || 'AgenticSOC';
   }
 
   const malware = [...new Set(modules.flatMap((m) => m.fields.filter((f) => f.label === 'Malware').flatMap((f) => f.value.split(', '))))].filter(Boolean);

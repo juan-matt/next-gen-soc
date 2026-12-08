@@ -1135,7 +1135,7 @@ function ResponseTab(props: { data: ISocMetrics }): ReactElement {
                     <td className="p-2 text-left">
                       {c.name}
                       {!c.id ? (
-                        <Tooltip title={t('Not matched to a DEMC client')}>
+                        <Tooltip title={t('Not matched to an AgenticSOC client')}>
                           <Box component="span" className="ml-1 text-xs" sx={{ color: WARN }}>
                             ?
                           </Box>
@@ -1285,7 +1285,7 @@ function DetectionTab(props: { data: ISocMetrics }): ReactElement {
         </>
       ) : null}
 
-      <SectionTitle title="Detection and telemetry" subtitle="From DEMC itself: detection rules, log ingestion and threat hunts." />
+      <SectionTitle title="Detection and telemetry" subtitle="From AgenticSOC itself: detection rules, log ingestion and threat hunts." />
       <Box className="grid gap-3" sx={{ gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))' }}>
         <Kpi
           label="Detection coverage against ATT&CK"
@@ -1372,7 +1372,7 @@ function TeamTab(props: { data: ISocMetrics }): ReactElement {
           <Empty text="No assignee on these incidents. Map the Jira assignee field or send assignee through the API." />
         )}
       </Panel>
-      <Panel title="AI triage" subtitle="DEMC AI triage runs on SecOps cases and alerts in this period">
+      <Panel title="AI triage" subtitle="AgenticSOC AI triage runs on SecOps cases and alerts in this period">
         {ai.runs ? (
           <Box className="space-y-3">
             <Box className="grid grid-cols-3 gap-2 text-center">
@@ -1702,7 +1702,7 @@ export default function SocMetricsPage(): ReactElement {
         pageSize: 'A4',
         pageOrientation: 'landscape',
         pageMargins: [36, 36, 36, 48],
-        info: { title: `${t('SOC Metrics report')} ${periodText}`, author: user || 'DEMC' },
+        info: { title: `${t('SOC Metrics report')} ${periodText}`, author: user || 'AgenticSOC' },
         defaultStyle: { font: 'Roboto', fontSize: 10 },
         content,
         footer: (page: number, pages: number) => ({
@@ -1727,7 +1727,7 @@ export default function SocMetricsPage(): ReactElement {
     <DashboardActions.Provider value={actions}>
       <Box className="space-y-3">
         <Breadcrumbs separator={<NavigateNextIcon fontSize="small" />} className="items-center pb-2 select-none">
-          <Box className="text-sm">DEMC</Box>
+          <Box className="text-sm">AgenticSOC</Box>
           <Box className="text-sm font-bold">
             <T>SOC Metrics</T>
           </Box>
@@ -1924,7 +1924,7 @@ export default function SocMetricsPage(): ReactElement {
 
             {noData ? (
               <Alert severity="info">
-                {t('No incidents yet. Turn on Jira or Google SecOps in Settings, or send incidents through the DEMC API.')}{' '}
+                {t('No incidents yet. Turn on Jira or Google SecOps in Settings, or send incidents through the AgenticSOC API.')}{' '}
                 {hasPermission('api-access.manage') ? (
                   <Link href="/demc/admin/api-access" className="font-semibold underline">
                     {t('Open API Access')}

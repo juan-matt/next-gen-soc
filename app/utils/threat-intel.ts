@@ -1205,7 +1205,7 @@ ${JSON.stringify(others)}`
   draft.sources = [...sources.values()];
 
   // MISP: events that mention the organisation, and how often each threat
-  // actor appears. Worked out by DEMC; MISP data is not sent to the AI.
+  // actor appears. Worked out by AgenticSOC; MISP data is not sent to the AI.
   let mispResult: IProfileMisp | undefined;
   const mispConfig = await getMispConfig();
   if (mispConfig) {

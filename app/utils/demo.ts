@@ -2,10 +2,10 @@ import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 import { PrismaClient } from '../../prisma/client/client';
 import prisma from '@/utils/prisma';
 
-// Demo environment (Other > Demo Environment). A second DEMC container runs the
+// Demo environment (Other > Demo Environment). A second AgenticSOC container runs the
 // same code on its own database (demc_demo) filled with sample data; Traefik
 // sends a browser to it while the DEMC_WORKSPACE=demo cookie is set. Only
-// users with demo.view in the main DEMC may use it, and their account is
+// users with demo.view in the main AgenticSOC may use it, and their account is
 // copied into the demo database when they enter.
 
 export const DEMO_COOKIE = 'DEMC_WORKSPACE';
@@ -34,11 +34,11 @@ const clientFor = (database: string): PrismaClient => {
   return client;
 };
 
-// The main DEMC database, seen from either container.
+// The main AgenticSOC database, seen from either container.
 const mainDb = (): PrismaClient => (isDemoMode() ? clientFor(process.env.MAIN_DATABASE_NAME || 'demc') : prisma);
 const demoDb = (): PrismaClient => clientFor(process.env.DEMO_DATABASE_NAME || 'demc_demo');
 
-// Whether the user may use the demo: decided by the main DEMC, so removing
+// Whether the user may use the demo: decided by the main AgenticSOC, so removing
 // demo.view there locks the user out of the demo within a minute.
 const accessCache = new Map<string, { at: number; ok: boolean }>();
 export const hasDemoAccess = async (userId: string): Promise<boolean> => {

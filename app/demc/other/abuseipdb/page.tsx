@@ -190,7 +190,7 @@ function CheckPage(): ReactElement {
   return (
     <Box className="space-y-3" ref={top}>
       <Breadcrumbs separator={<NavigateNextIcon fontSize="small" />} className="items-center pb-2 select-none">
-        <Box className="text-sm">DEMC</Box>
+        <Box className="text-sm">AgenticSOC</Box>
         <Box className="text-sm">
           <T>Other</T>
         </Box>
@@ -243,8 +243,8 @@ function CheckPage(): ReactElement {
             </Box>
             <Box className="text-xs" sx={{ color: 'text.secondary' }}>
               {mode === 'deep'
-                ? t('Deep: DEMC threat feeds, MISP, DEMC threat intel and AbuseIPDB, plus Shodan InternetDB, GreyNoise, SANS ISC, ipinfo, Google DNS, RDAP, crt.sh, FIRST EPSS, CVE.org and PoC-in-GitHub. Those public services receive the value. A domain or URL is pivoted to its IP address.')
-                : t('Quick: only the downloaded threat feeds, MISP, DEMC threat intel and AbuseIPDB. No other service receives the value.')}
+                ? t('Deep: AgenticSOC threat feeds, MISP, AgenticSOC threat intel and AbuseIPDB, plus Shodan InternetDB, GreyNoise, SANS ISC, ipinfo, Google DNS, RDAP, crt.sh, FIRST EPSS, CVE.org and PoC-in-GitHub. Those public services receive the value. A domain or URL is pivoted to its IP address.')
+                : t('Quick: only the downloaded threat feeds, MISP, AgenticSOC threat intel and AbuseIPDB. No other service receives the value.')}
             </Box>
           </Paper>
           {result ? (

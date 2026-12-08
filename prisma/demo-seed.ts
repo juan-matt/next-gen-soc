@@ -58,7 +58,7 @@ const wipeAndCopy = async (): Promise<void> => {
   const existing = new Set(
     (await prisma.$queryRawUnsafe<{ t: string }[]>('SELECT TABLE_NAME AS t FROM information_schema.TABLES WHERE TABLE_SCHEMA = ?', demoDb)).map((r) => r.t)
   );
-  // Copy a table from the main DEMC: only columns both databases have.
+  // Copy a table from the main AgenticSOC: only columns both databases have.
   const copy = async (tx: typeof prisma, table: string, where = ''): Promise<void> => {
     const mine = await columns(demoDb, table);
     const theirs = new Set(await columns(MAIN_DB, table));
@@ -71,7 +71,7 @@ const wipeAndCopy = async (): Promise<void> => {
       await tx.$executeRawUnsafe('SET FOREIGN_KEY_CHECKS = 0');
       for (const table of DEMO_TABLES) if (existing.has(table)) await tx.$executeRawUnsafe(`DELETE FROM \`${table}\``);
       // MITRE ATT&CK (public) once; the AI provider so the AI features work;
-      // the abuse.ch key for the public feeds. Nothing else from the main DEMC.
+      // the abuse.ch key for the public feeds. Nothing else from the main AgenticSOC.
       if ((await tx.techniques.count()) === 0) {
         for (const table of ['tactics', 'techniques', '_TacticsTechniques']) await copy(tx as typeof prisma, table);
       }
@@ -312,7 +312,7 @@ const USE_CASES: IUseCaseSeed[] = [
   },
   {
     key: 'c2', name: 'Connection to threat intel C2 indicator', category: 'CC', severity: 'high', riskScore: 80,
-    description: 'Allowed outbound connection to an IP address on the DEMC botnet C2 / threat intel list.',
+    description: 'Allowed outbound connection to an IP address on the AgenticSOC botnet C2 / threat intel list.',
     techniques: ['T1071'], logSource: 'FORTINET_FIREWALL', tactic: 'Command and Control', rule: 'demc_c2_ioc_match',
     events: `  $e.metadata.event_type = "NETWORK_CONNECTION"
   $e.security_result.action = "ALLOW"
@@ -408,7 +408,7 @@ const USE_CASES: IUseCaseSeed[] = [
   },
   {
     key: 'phishclick', name: 'User opened a known phishing URL', category: 'DE', severity: 'high', riskScore: 75,
-    description: 'Web proxy allowed a request to a URL on the OpenPhish / DEMC phishing list.',
+    description: 'Web proxy allowed a request to a URL on the OpenPhish / AgenticSOC phishing list.',
     techniques: ['T1566.002'], logSource: 'ZSCALER_WEBPROXY', tactic: 'Initial Access', rule: 'demc_phishing_url_click',
     events: `  $e.metadata.event_type = "NETWORK_HTTP"
   $e.security_result.action = "ALLOW"
@@ -443,7 +443,7 @@ const USE_CASES: IUseCaseSeed[] = [
 
 const yaral = (u: IUseCaseSeed): string => `rule ${u.rule} {
   meta:
-    author = "DEMC demo"
+    author = "AgenticSOC demo"
     description = "${u.description.replace(/"/g, "'")}"
     severity = "${u.severity.toUpperCase()}"
     mitre_attack_technique = "${u.techniques.join(', ')}"
@@ -479,7 +479,7 @@ interface IArticleSeed {
 
 const ARTICLES: IArticleSeed[] = [
   {
-    slug: 'fortios-sslvpn-ransomware-sea-banks', source: 'DEMC Demo Intel', daysAgo: 1, priority: 'critical', clients: ['NSB'],
+    slug: 'fortios-sslvpn-ransomware-sea-banks', source: 'AgenticSOC Demo Intel', daysAgo: 1, priority: 'critical', clients: ['NSB'],
     title: 'Ransomware affiliates exploit FortiOS SSL-VPN flaw against Southeast Asian banks',
     summary: 'An access broker is selling footholds in financial institutions gained through CVE-2024-21762 on unpatched FortiGate SSL-VPN appliances; two regional banks were hit by ransomware within a week of the initial access.',
     keywords: [{ type: 'technology', value: 'Fortinet' }, { type: 'sector', value: 'Banking' }, { type: 'region', value: 'Indonesia' }],
@@ -494,7 +494,7 @@ const ARTICLES: IArticleSeed[] = [
     iocs: [['ip', '203.0.113.45', 'SSL-VPN exploitation source'], ['ip', '198.51.100.77', 'Cobalt Strike team server'], ['domain', 'update-fortinet-cdn.example', 'Payload host'], ['sha256', sha256('demo-ransom-loader'), 'Ransomware loader'], ['filename', 'svcupd.exe', 'Dropped loader']]
   },
   {
-    slug: 'panos-globalprotect-exploited', source: 'DEMC Demo Intel', daysAgo: 3, priority: 'critical', clients: ['GRT'],
+    slug: 'panos-globalprotect-exploited', source: 'AgenticSOC Demo Intel', daysAgo: 3, priority: 'critical', clients: ['GRT'],
     title: 'PAN-OS GlobalProtect command injection still exploited to backdoor retail networks',
     summary: 'Threat actors continue to exploit CVE-2024-3400 on internet-facing PAN-OS GlobalProtect gateways, dropping a Python backdoor and stealing firewall configurations.',
     keywords: [{ type: 'technology', value: 'Palo Alto Networks' }, { type: 'sector', value: 'Retail' }],
@@ -509,7 +509,7 @@ const ARTICLES: IArticleSeed[] = [
     iocs: [['ip', '203.0.113.150', 'Exploitation source'], ['ip', '192.0.2.88', 'Backdoor C2'], ['url', 'http://192.0.2.88/patch', 'Backdoor download'], ['sha256', sha256('demo-upstyle'), 'update.py backdoor']]
   },
   {
-    slug: 'phishing-kit-indonesian-ecommerce', source: 'DEMC Demo Intel', daysAgo: 2, priority: 'high', clients: ['GRT'],
+    slug: 'phishing-kit-indonesian-ecommerce', source: 'AgenticSOC Demo Intel', daysAgo: 2, priority: 'high', clients: ['GRT'],
     title: 'Phishing kit impersonates Indonesian e-commerce brands to steal card data',
     summary: 'A phishing-as-a-service kit clones checkout pages of Indonesian retailers and promotes them through SMS and paid search ads.',
     keywords: [{ type: 'sector', value: 'Retail' }, { type: 'region', value: 'Indonesia' }, { type: 'msp', value: 'Garuda Retail' }],
@@ -524,7 +524,7 @@ const ARTICLES: IArticleSeed[] = [
     iocs: [['domain', 'garuda-retail-promo.example', 'Brand lure'], ['domain', 'checkout-garudaretail.example', 'Fake checkout'], ['url', 'https://checkout-garudaretail.example/pay', 'Card harvesting page'], ['ip', '198.51.100.23', 'Kit hosting']]
   },
   {
-    slug: 'm365-aitm-mfa-bypass', source: 'DEMC Demo Intel', daysAgo: 5, priority: 'high', clients: ['NSB', 'GRT'],
+    slug: 'm365-aitm-mfa-bypass', source: 'AgenticSOC Demo Intel', daysAgo: 5, priority: 'high', clients: ['NSB', 'GRT'],
     title: 'Adversary-in-the-middle phishing campaign bypasses MFA for Microsoft 365 users',
     summary: 'A large AiTM campaign proxies the Microsoft sign-in page, steals session cookies and creates inbox rules to hide replies from victims.',
     keywords: [{ type: 'technology', value: 'Microsoft 365' }, { type: 'region', value: 'Southeast Asia' }],
@@ -539,7 +539,7 @@ const ARTICLES: IArticleSeed[] = [
     iocs: [['domain', 'login-microsoftonline-sso.example', 'AiTM proxy'], ['ip', '203.0.113.201', 'Session replay source'], ['ip', '203.0.113.202', 'Session replay source']]
   },
   {
-    slug: 'nginx-webshell-retail', source: 'DEMC Demo Intel', daysAgo: 8, priority: 'medium', clients: ['GRT'],
+    slug: 'nginx-webshell-retail', source: 'AgenticSOC Demo Intel', daysAgo: 8, priority: 'medium', clients: ['GRT'],
     title: 'Misconfigured NGINX and PHP stacks used to plant web shells on online stores',
     summary: 'Attackers scan for exposed upload folders on NGINX + PHP-FPM storefronts and drop web shells to skim payment data.',
     keywords: [{ type: 'technology', value: 'Nginx' }, { type: 'sector', value: 'Retail' }],
@@ -554,7 +554,7 @@ const ARTICLES: IArticleSeed[] = [
     iocs: [['ip', '192.0.2.140', 'Scanner'], ['filename', 'img_cache.php', 'Web shell'], ['md5', sha256('demo-webshell').slice(0, 32), 'Web shell']]
   },
   {
-    slug: 'rmm-hands-on-keyboard', source: 'DEMC Demo Intel', daysAgo: 6, priority: 'medium', clients: ['NSB'],
+    slug: 'rmm-hands-on-keyboard', source: 'AgenticSOC Demo Intel', daysAgo: 6, priority: 'medium', clients: ['NSB'],
     title: 'Hands-on-keyboard intrusions abuse remote management tools in financial services',
     summary: 'Incident responders report more intrusions where attackers install legitimate RMM tools after initial access to blend in with IT activity.',
     keywords: [{ type: 'sector', value: 'Banking' }, { type: 'technology', value: 'CrowdStrike' }],
@@ -569,7 +569,7 @@ const ARTICLES: IArticleSeed[] = [
     iocs: [['domain', 'rmm-support-desk.example', 'Fake IT support portal'], ['ip', '198.51.100.120', 'RMM relay']]
   },
   {
-    slug: 'aws-keys-leaked-abused', source: 'DEMC Demo Intel', daysAgo: 10, priority: 'medium', clients: ['GRT'],
+    slug: 'aws-keys-leaked-abused', source: 'AgenticSOC Demo Intel', daysAgo: 10, priority: 'medium', clients: ['GRT'],
     title: 'Leaked AWS access keys abused within minutes to disable logging and mine crypto',
     summary: 'Keys pushed to public code repositories are found by automated scanners; attackers stop CloudTrail, create users and launch GPU instances.',
     keywords: [{ type: 'technology', value: 'AWS' }],
@@ -584,7 +584,7 @@ const ARTICLES: IArticleSeed[] = [
     iocs: [['ip', '203.0.113.99', 'Key validation source']]
   },
   {
-    slug: 'lazarus-swift-asia', source: 'DEMC Demo Intel', daysAgo: 12, priority: 'high', clients: ['NSB'],
+    slug: 'lazarus-swift-asia', source: 'AgenticSOC Demo Intel', daysAgo: 12, priority: 'high', clients: ['NSB'],
     title: 'North Korea-linked group targets payment operators in Asia with fake job offers',
     summary: 'A state-sponsored group sends fake recruitment documents to payment and SWIFT operators, leading to a modular backdoor.',
     keywords: [{ type: 'sector', value: 'Banking' }, { type: 'watch', value: 'Lazarus' }],
@@ -599,7 +599,7 @@ const ARTICLES: IArticleSeed[] = [
     iocs: [['domain', 'careers-fintech-asia.example', 'Lure host'], ['sha256', sha256('demo-lazarus-doc'), 'Job offer document'], ['ip', '192.0.2.201', 'Backdoor C2']]
   },
   {
-    slug: 'weekly-vuln-roundup', source: 'DEMC Demo Intel', daysAgo: 4, priority: 'low', clients: [],
+    slug: 'weekly-vuln-roundup', source: 'AgenticSOC Demo Intel', daysAgo: 4, priority: 'low', clients: [],
     title: 'Weekly vulnerability roundup: browsers, VPNs and backup software',
     summary: 'Patches for Chrome, several VPN appliances and backup software; none of the products match monitored client assets.',
     keywords: [],
@@ -631,7 +631,7 @@ const PROFILE_DRAFT: IThreatProfileDraft = {
     ]
   },
   organisation: {
-    intro: 'Profile built for the demo from the client record in DEMC.',
+    intro: 'Profile built for the demo from the client record in AgenticSOC.',
     attributes: [
       { attribute: 'Sector', detail: 'Retail and e-commerce', sources: [] },
       { attribute: 'Footprint', detail: '120 stores in Java and Bali, online shop on AWS', sources: [] },
@@ -896,7 +896,7 @@ const main = async (): Promise<void> => {
         title: a.title,
         source: a.source,
         summary: a.summary,
-        content: `${a.summary}\n\n${a.analysis.whatHappened}\n\n(Sample article for the DEMC demo environment.)`,
+        content: `${a.summary}\n\n${a.analysis.whatHappened}\n\n(Sample article for the AgenticSOC demo environment.)`,
         origin: 'feed',
         publishedAt: published,
         matchedKeywords: json(a.keywords),
@@ -1074,7 +1074,7 @@ const main = async (): Promise<void> => {
       severity: 'high',
       detection: `rule demc_checkout_js_changed {
   meta:
-    author = "DEMC demo"
+    author = "AgenticSOC demo"
     description = "Checkout JavaScript changed outside a deployment"
     severity = "HIGH"
 
@@ -1109,7 +1109,7 @@ const main = async (): Promise<void> => {
       severity: 'critical',
       detection: `rule demc_mass_file_rename {
   meta:
-    author = "DEMC demo"
+    author = "AgenticSOC demo"
     severity = "CRITICAL"
 
   events:

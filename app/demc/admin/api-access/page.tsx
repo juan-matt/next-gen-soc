@@ -442,7 +442,7 @@ export default function ApiAccessPage(): ReactElement {
   return (
     <Box className="space-y-3">
       <Breadcrumbs separator={<NavigateNextIcon fontSize="small" />} className="items-center pb-2 select-none">
-        <Box className="text-sm">DEMC</Box>
+        <Box className="text-sm">AgenticSOC</Box>
         <Box className="text-sm">
           <T>Admin</T>
         </Box>
@@ -454,7 +454,7 @@ export default function ApiAccessPage(): ReactElement {
         <Box>
           <Box className="text-2xl font-bold">{t('API Access')}</Box>
           <Box className="text-sm" sx={{ color: 'text.secondary' }}>
-            {t('Keys for other systems to send data to DEMC or read it. A key is shown once, when it is created.')}
+            {t('Keys for other systems to send data to AgenticSOC or read it. A key is shown once, when it is created.')}
           </Box>
         </Box>
         <Button variant="contained" color="secondary" startIcon={<AddIcon />} onClick={(): void => setCreateOpen(true)}>

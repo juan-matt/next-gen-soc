@@ -5,7 +5,7 @@ import { authenticateBearer, getMcpSettings, handleRpc, sendUnauthorized } from 
 // The MCP endpoint (https://<demc>/mcp): Streamable HTTP, one JSON reply per POST.
 export default publicEndpoint(['POST', 'GET', 'DELETE'], async (req, res) => {
   if (isDemoMode() || !(await getMcpSettings()).enabled) {
-    res.status(503).json({ jsonrpc: '2.0', id: null, error: { code: -32000, message: 'The DEMC MCP server is turned off.' } });
+    res.status(503).json({ jsonrpc: '2.0', id: null, error: { code: -32000, message: 'The AgenticSOC MCP server is turned off.' } });
     return;
   }
   const caller = await authenticateBearer(req);

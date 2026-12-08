@@ -2,7 +2,7 @@ import { getMispConfig, IMispConfig, mispAxios } from '@/utils/integrations';
 import axios from 'axios';
 import 'server-only';
 
-// Read-only calls to the MISP set in Admin > Integrations. DEMC never
+// Read-only calls to the MISP set in Admin > Integrations. AgenticSOC never
 // writes to MISP.
 
 export interface IMispTag {
@@ -141,7 +141,7 @@ export const getMispEvent = async (
   return (data?.Event ?? null) as IMispEvent | null;
 };
 
-// ===== MISP attribute types -> DEMC IOC types =====
+// ===== MISP attribute types -> AgenticSOC IOC types =====
 
 const TYPE_MAP: Record<string, string> = {
   'ip-src': 'ip',
@@ -160,7 +160,7 @@ const TYPE_MAP: Record<string, string> = {
   filename: 'filename'
 };
 
-// One MISP attribute as DEMC IOCs ("filename|sha256" gives a filename and a hash).
+// One MISP attribute as AgenticSOC IOCs ("filename|sha256" gives a filename and a hash).
 export const attributeToIocs = (
   attribute: IMispAttribute
 ): { type: string; value: string }[] => {

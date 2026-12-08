@@ -73,7 +73,7 @@ export default apiHandler({
       }
     });
     const generate = body.generate !== false && !!(await getActiveLlm());
-    if (generate) await startDraftGeneration(draft.id, session.name || 'DEMC');
+    if (generate) await startDraftGeneration(draft.id, session.name || 'AgenticSOC');
     res.status(201).json({
       isSuccess: true,
       message: generate ? 'Draft created. AI is writing the rule.' : 'Draft created.',

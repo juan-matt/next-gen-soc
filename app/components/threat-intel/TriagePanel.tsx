@@ -29,14 +29,14 @@ export const STAGE_TEXT: Record<string, string> = {
   queued: 'Waiting for other triages to finish...',
   fetching: 'Reading the case and alerts from Google SecOps...',
   pivoting: 'Looking up raw events and other events of each entity in SecOps...',
-  enriching: 'Checking reputation in MISP, AbuseIPDB and DEMC threat intel...',
+  enriching: 'Checking reputation in MISP, AbuseIPDB and AgenticSOC threat intel...',
   analysing: 'AI is reading the evidence and writing the triage...'
 };
 
 const scoreColor = (score: number): 'error' | 'warning' | 'success' =>
   score >= 75 ? 'error' : score >= 25 ? 'warning' : 'success';
 
-// What DEMC collected before the AI wrote the triage.
+// What AgenticSOC collected before the AI wrote the triage.
 export function TriageEvidenceView(props: { evidence: ITriageEvidence }): ReactElement {
   const e = props.evidence;
   const [open, setOpen] = useState<string | null>(null);
@@ -139,7 +139,7 @@ export function TriageEvidenceView(props: { evidence: ITriageEvidence }): ReactE
                         ) : null}
                         {rep?.demcIntel.length ? (
                           <MuiLink href={`/demc/threat-intel/hunting/${rep.demcIntel[0].articleId}`} target="_blank" underline="none">
-                            <Chip size="small" color="warning" variant="outlined" label={`DEMC intel: ${rep.demcIntel.length}`} />
+                            <Chip size="small" color="warning" variant="outlined" label={`AgenticSOC intel: ${rep.demcIntel.length}`} />
                           </MuiLink>
                         ) : null}
                         {!rep ? <Box sx={{ color: 'text.secondary' }}>-</Box> : null}
@@ -525,7 +525,7 @@ export function TriageResultView(props: { analysis: ISecopsAnalysis }): ReactEle
   );
 }
 
-// ===== Playbook tab: settings and how to call DEMC from a SOAR playbook =====
+// ===== Playbook tab: settings and how to call AgenticSOC from a SOAR playbook =====
 
 const EXAMPLE_BODY = `{
   "customerId": "DYN",
@@ -541,9 +541,9 @@ from ScriptResult import EXECUTION_STATE_COMPLETED, EXECUTION_STATE_FAILED
 from SiemplifyAction import SiemplifyAction
 from SiemplifyUtils import output_handler
 
-DEMC = "https://YOUR-DEMC-HOST"      # DEMC address
+AgenticSOC = "https://YOUR-AgenticSOC-HOST"      # AgenticSOC address
 API_KEY = "demc_..."                  # key with the "AI alert triage" scope
-CLIENT = "DYN"                        # DEMC client code
+CLIENT = "DYN"                        # AgenticSOC client code
 
 def entity_json(e):
     return {"identifier": e.identifier, "entity_type": e.entity_type,
@@ -573,20 +573,20 @@ def main():
         "threatIntel": siemplify.extract_action_param("Threat Intel Results", default_value="") or "",
     }
     headers = {"Authorization": "Bearer " + API_KEY}
-    triage = requests.post(DEMC + "/api/v1/triage", json=body, headers=headers, timeout=60).json()["data"]
+    triage = requests.post(AgenticSOC + "/api/v1/triage", json=body, headers=headers, timeout=60).json()["data"]
     for _ in range(4):                    # up to about 6 minutes
         if triage["status"] != "running":
             break
-        triage = requests.get(DEMC + "/api/v1/triage/" + triage["id"] + "?wait=90",
+        triage = requests.get(AgenticSOC + "/api/v1/triage/" + triage["id"] + "?wait=90",
                               headers=headers, timeout=100).json()["data"]
     if triage["status"] != "done":
-        siemplify.end("DEMC triage not finished: " + str(triage.get("error") or triage["status"]), "", EXECUTION_STATE_FAILED)
+        siemplify.end("AgenticSOC triage not finished: " + str(triage.get("error") or triage["status"]), "", EXECUTION_STATE_FAILED)
         return
     result = triage["result"]
     jira = result["jira"]
     siemplify.add_comment(jira["analyst_verdict"] + "\\n\\n" + jira["verdict_explanation"])
     siemplify.result.add_result_json(result)
-    siemplify.end("DEMC triage: " + result["assessment"]["verdict"], json.dumps(result), EXECUTION_STATE_COMPLETED)
+    siemplify.end("AgenticSOC triage: " + result["assessment"]["verdict"], json.dumps(result), EXECUTION_STATE_COMPLETED)
 
 if __name__ == "__main__":
     main()`;
@@ -616,7 +616,7 @@ export function PlaybookTab(): ReactElement {
     <Box className="space-y-3">
       <Alert severity="info">
         This tab is the setup for the SOAR playbook: the triage prompt and settings below are saved and used by every AI triage. For a guide to
-        every DEMC menu, open{' '}
+        every AgenticSOC menu, open{' '}
         <Link href="/demc/guidance#guide-ti-secops" className="font-semibold underline">
           Guidance
         </Link>
@@ -624,20 +624,20 @@ export function PlaybookTab(): ReactElement {
       </Alert>
       <Section title="How it works">
         <Box component="ol" className="list-decimal space-y-1 pl-5 text-sm">
-          <li>The SecOps SOAR playbook sends the case / alert to DEMC (POST /api/v1/triage).</li>
-          <li>DEMC reads the case, its alerts and comments from Google SecOps (read-only, through the client&apos;s SecOps MCP connection).</li>
+          <li>The SecOps SOAR playbook sends the case / alert to AgenticSOC (POST /api/v1/triage).</li>
+          <li>AgenticSOC reads the case, its alerts and comments from Google SecOps (read-only, through the client&apos;s SecOps MCP connection).</li>
           <li>It builds the activities: alerts grouped by detection rule, duplicate alerts and events merged, with the recorded security actions.</li>
           <li>It finds the raw events (by event id, and the UDM events of the alert) and the entities (IP, user, email, host, domain, URL, hash).</li>
           <li>
             It searches SecOps for other events of each entity from {form.windowHours} h before to {form.windowHours} h after the alert
             (&quot;UDM host activity&quot; and &quot;UDM IOC spread&quot;).
           </li>
-          <li>It checks external IPs, domains, URLs and hashes in MISP, AbuseIPDB and DEMC threat intel.</li>
+          <li>It checks external IPs, domains, URLs and hashes in MISP, AbuseIPDB and AgenticSOC threat intel.</li>
           <li>
             The triage instructions below + CASE_DATA go to the AI, which replies with the JSON the instructions define. Only this data
             is given to the AI; what it sent can be checked in &quot;Data sent to AI&quot; on each triage.
           </li>
-          <li>The playbook reads the result (GET /api/v1/triage/&#123;id&#125;) and posts it to the case. DEMC itself never writes to SecOps.</li>
+          <li>The playbook reads the result (GET /api/v1/triage/&#123;id&#125;) and posts it to the case. AgenticSOC itself never writes to SecOps.</li>
         </Box>
       </Section>
 
@@ -651,8 +651,8 @@ export function PlaybookTab(): ReactElement {
       >
         <Box className="space-y-3">
           <Box className="text-sm" sx={{ color: 'text.secondary' }}>
-            The default is DEMC's built-in triage prompt. DEMC appends
-            &quot;CASE_DATA:&quot; and the case JSON to it. Keep the JSON reply format: DEMC reads its fields (verdict, activities,
+            The default is AgenticSOC's built-in triage prompt. AgenticSOC appends
+            &quot;CASE_DATA:&quot; and the case JSON to it. Keep the JSON reply format: AgenticSOC reads its fields (verdict, activities,
             jira, report_markdown...).
           </Box>
           <TextField
@@ -700,18 +700,18 @@ export function PlaybookTab(): ReactElement {
         <Box className="space-y-3 text-sm">
           <Box component="ol" className="list-decimal space-y-1 pl-5">
             <li>
-              In DEMC, Admin &gt; API Access: create a key with the <b>AI alert triage</b> scope (tie it to the client if the playbook
+              In AgenticSOC, Admin &gt; API Access: create a key with the <b>AI alert triage</b> scope (tie it to the client if the playbook
               serves one client).
             </li>
             <li>
               In SecOps SOAR, add a custom action in the IDE (script below). It sends the case&apos;s alerts with their entities and
               security events (what SOAR holds), waits for the result and adds the customer text to the case as a comment. The
-              <b> HTTP V2</b> action <b>Execute HTTP Request</b> also works for sending (caseId and alertId only; DEMC then reads the rest
+              <b> HTTP V2</b> action <b>Execute HTTP Request</b> also works for sending (caseId and alertId only; AgenticSOC then reads the rest
               from SecOps).
             </li>
             <li>
               If the playbook already runs an action that builds the investigation prompt, its JsonResult (the CASE_DATA it built) can be
-              sent as <code>caseData</code>; DEMC then uses those activities and entities as they are and adds its own SecOps searches and
+              sent as <code>caseData</code>; AgenticSOC then uses those activities and entities as they are and adds its own SecOps searches and
               threat intel.
             </li>
           </Box>
@@ -724,8 +724,8 @@ Content-Type: application/json
 ${EXAMPLE_BODY}`}
           />
           <Box>
-            <b>Fields.</b> customerId: DEMC client id, code or name (not needed with a key tied to a client). caseId and/or alertId (or
-            alertIds): what DEMC reads from SecOps. alerts: the SOAR alerts of the case (identifier, name, additional_properties,
+            <b>Fields.</b> customerId: AgenticSOC client id, code or name (not needed with a key tied to a client). caseId and/or alertId (or
+            alertIds): what AgenticSOC reads from SecOps. alerts: the SOAR alerts of the case (identifier, name, additional_properties,
             entities, security_events). caseData: CASE_DATA from the SOAR action. entities, eventIds, alert (a SIEM alert / detection
             JSON), additionalContext (Gemini case summary, detection details, UDM results) and threatIntel (results of enrichment steps
             such as VirusTotal) are optional. rerun: true runs it again (otherwise the same case / alert sent within an hour returns the

@@ -106,7 +106,7 @@ export default function GuidancePage(): ReactElement {
   return (
     <Box className="space-y-4">
       <Breadcrumbs separator={<NavigateNextIcon fontSize="small" />} className="items-center pb-2 select-none">
-        <Box className="text-sm">DEMC</Box>
+        <Box className="text-sm">AgenticSOC</Box>
         <Box className="text-sm font-bold">{t('Guidance')}</Box>
       </Breadcrumbs>
 
@@ -120,8 +120,8 @@ export default function GuidancePage(): ReactElement {
         <Box className="text-2xl font-black">{t('Guidance')}</Box>
         <Box className="mt-1 max-w-3xl text-sm" sx={{ color: 'rgba(255,255,255,0.75)' }}>
           {lang === 'id'
-            ? 'Cara memakai setiap menu DEMC: fungsinya, langkah pemakaian, dan tips. Menu yang tidak bisa Anda buka tetap dijelaskan di sini, tetapi tombol "Buka" butuh izin yang sesuai.'
-            : 'How to use each DEMC menu: what it is for, the steps and tips. Menus you cannot open are still described here, but "Open" needs the matching permission.'}
+            ? 'Cara memakai setiap menu AgenticSOC: fungsinya, langkah pemakaian, dan tips. Menu yang tidak bisa Anda buka tetap dijelaskan di sini, tetapi tombol "Buka" butuh izin yang sesuai.'
+            : 'How to use each AgenticSOC menu: what it is for, the steps and tips. Menus you cannot open are still described here, but "Open" needs the matching permission.'}
         </Box>
         <TextField
           size="small"

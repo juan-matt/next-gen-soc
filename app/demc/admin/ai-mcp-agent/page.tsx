@@ -61,7 +61,7 @@ interface IServerTool {
   usedBy: string[];
 }
 
-// A row in one of the tables: every tool DEMC knows of, from any source.
+// A row in one of the tables: every tool AgenticSOC knows of, from any source.
 interface IToolRow {
   id: string;
   source: string;
@@ -137,7 +137,7 @@ function ServerTools(props: { clients: ICatalog['secopsClients'] }): ReactElemen
   const { data, isLoading } = useTiData<IServerTool[]>(client ? `/api/ai-catalog/secops/${client}` : null);
   const rows: IToolRow[] = (data ?? []).map((tool) => ({
     id: tool.name,
-    source: tool.usedByDemc ? 'Used by DEMC' : 'Not used by DEMC',
+    source: tool.usedByDemc ? 'Used by AgenticSOC' : 'Not used by AgenticSOC',
     name: tool.name,
     description: tool.description,
     params: tool.params.join(', '),
@@ -150,7 +150,7 @@ function ServerTools(props: { clients: ICatalog['secopsClients'] }): ReactElemen
     <Paper variant="outlined" className="space-y-3 p-4">
       <Box className="font-bold">{t('All tools on the Google SecOps MCP server')}</Box>
       <Box className="text-sm" sx={{ color: 'text.secondary' }}>
-        {t('Asks the client\'s SecOps MCP server for its tool list (tools/list). Nothing is run. DEMC only calls the tools marked "Used by DEMC", all of them read-only.')}
+        {t('Asks the client\'s SecOps MCP server for its tool list (tools/list). Nothing is run. AgenticSOC only calls the tools marked "Used by AgenticSOC", all of them read-only.')}
       </Box>
       {props.clients.length ? (
         <TextField select size="small" label={t('Client')} value={client} onChange={(e): void => setClient(e.target.value)} sx={{ minWidth: 260 }}>
@@ -165,7 +165,7 @@ function ServerTools(props: { clients: ICatalog['secopsClients'] }): ReactElemen
       )}
       {client && writeCount ? (
         <Alert severity="info">
-          {t('{count} tool(s) on this server can change SecOps. DEMC never calls them.', { count: writeCount })}
+          {t('{count} tool(s) on this server can change SecOps. AgenticSOC never calls them.', { count: writeCount })}
         </Alert>
       ) : null}
       {client ? <CustomTable columns={toolColumns} data={rows} isLoading={isLoading} /> : null}
@@ -186,7 +186,7 @@ export default function AiMcpAgentPage(): ReactElement {
     return [
       ...data.chatTools.map((tool) => ({
         id: `chat:${tool.name}`,
-        source: 'DEMC AI Chat tool',
+        source: 'AgenticSOC AI Chat tool',
         name: tool.name,
         description: tool.description,
         params: tool.params.map((p) => `${p.name}${p.required ? '*' : ''}`).join(', '),
@@ -213,7 +213,7 @@ export default function AiMcpAgentPage(): ReactElement {
           params: '',
           access: 'Read' as Access,
           usedBy: [],
-          note: t('Saved connector; no DEMC feature calls it yet.')
+          note: t('Saved connector; no AgenticSOC feature calls it yet.')
         }))
       )
     ];
@@ -276,7 +276,7 @@ export default function AiMcpAgentPage(): ReactElement {
   return (
     <Box className="space-y-3">
       <Breadcrumbs separator={<NavigateNextIcon fontSize="small" />} className="items-center pb-2 select-none">
-        <Box className="text-sm">DEMC</Box>
+        <Box className="text-sm">AgenticSOC</Box>
         <Box className="text-sm">
           <T>Admin</T>
         </Box>
@@ -285,7 +285,7 @@ export default function AiMcpAgentPage(): ReactElement {
         </Box>
       </Breadcrumbs>
       <Box className="text-sm" sx={{ color: 'text.secondary' }}>
-        {t('What the AI features of DEMC can call: the agents, their tools and functions, the MCP servers and their access. Everything here is read-only: DEMC never changes SecOps.')}
+        {t('What the AI features of AgenticSOC can call: the agents, their tools and functions, the MCP servers and their access. Everything here is read-only: AgenticSOC never changes SecOps.')}
       </Box>
       <Tabs value={tab} onChange={(_e, value: number): void => setTab(value)}>
         <Tab label={`${t('Agents')} (${agentRows.length})`} />
@@ -295,7 +295,7 @@ export default function AiMcpAgentPage(): ReactElement {
       {tab === 0 ? (
         <>
           <Alert severity="info">
-            {t('Tool calling: the AI chooses which tools to call. Pipeline: DEMC runs fixed steps and gives the AI only what they returned.')}
+            {t('Tool calling: the AI chooses which tools to call. Pipeline: AgenticSOC runs fixed steps and gives the AI only what they returned.')}
           </Alert>
           <CustomTable columns={agentColumns} data={agentRows} isLoading={isLoading} />
         </>

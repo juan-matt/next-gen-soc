@@ -29,7 +29,7 @@ export const publicEndpoint =
         return;
       }
       console.error('[mcp]', error);
-      res.status(500).json({ error: 'server_error', error_description: 'DEMC could not handle the request.' });
+      res.status(500).json({ error: 'server_error', error_description: 'AgenticSOC could not handle the request.' });
     }
   };
 

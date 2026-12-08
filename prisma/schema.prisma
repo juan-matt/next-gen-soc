@@ -840,8 +840,8 @@ model AiChatMessages {
 }
 
 // ===== SOC Metrics =====
-// One row per incident, from Jira, Google SecOps cases, DEMC ticket checking
-// or the DEMC API. Metrics are worked out from these rows.
+// One row per incident, from Jira, Google SecOps cases, AgenticSOC ticket checking
+// or the AgenticSOC API. Metrics are worked out from these rows.
 
 model SocIncidents {
   id          String  @id @default(cuid()) @db.Char(25)
@@ -903,7 +903,7 @@ model SocMetricSettings {
   @@map("soc_metric_settings")
 }
 
-// ===== DEMC API (Admin > API Access) =====
+// ===== AgenticSOC API (Admin > API Access) =====
 // Keys are shown once; only a SHA-256 hash is stored.
 
 model ApiKeys {
@@ -1064,7 +1064,7 @@ model UserMfa {
   @@map("user_mfa")
 }
 
-// ===== DEMC as an MCP server (OAuth 2.1 for Claude, ChatGPT and other AI clients) =====
+// ===== AgenticSOC as an MCP server (OAuth 2.1 for Claude, ChatGPT and other AI clients) =====
 model McpOauthClients {
   id           String    @id @db.VarChar(64)
   secretHash   String?   @map("secret_hash") @db.Char(64) // null = public client (PKCE only)

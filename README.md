@@ -1,10 +1,10 @@
 <div align="center">
-  <img src="public/demc.png" alt="DEMC" width="120">
-  <h1>DEMC — Next-Gen SOC</h1>
-  <p>Detection Engineering Management Center: a self-hosted SOC operations platform for MSSP / MDR teams.</p>
+  <img src="public/aisoc.svg" alt="AgenticSOC" width="240">
+  <h1>AgenticSOC — Next-Gen SOC</h1>
+  <p>A self-hosted, AI-assisted SOC operations platform for MSSP / MDR teams.</p>
 </div>
 
-DEMC brings together the work a SOC usually spreads across spreadsheets, the SIEM, Jira and threat-intel tools:
+AgenticSOC brings together the work a SOC usually spreads across spreadsheets, the SIEM, Jira and threat-intel tools:
 detection engineering, ATT&CK coverage, log-source health, SOC metrics, threat intelligence and AI-assisted triage,
 per client. The interface is in English and Indonesian.
 
@@ -16,18 +16,18 @@ per client. The interface is in English and Indonesian.
 - **Log-source health**: monitored assets and log types, log-absence alerts and ingestion SLA per tenant.
 - **SOC metrics**: time to detect / acknowledge / notify / contain / close, SLA attainment, false-positive rate,
   noisiest rules and analyst workload, from Jira, Google SecOps or the REST API.
-- **AI alert triage**: a Google SecOps SOAR playbook sends cases to DEMC; the AI returns a verdict, activities,
+- **AI alert triage**: a Google SecOps SOAR playbook sends cases to AgenticSOC; the AI returns a verdict, activities,
   timeline, MITRE mapping, customer-ready Jira text and a report. The prompt is editable.
 - **Threat intelligence**: news matched to each client's keywords, AI analysis and IOC extraction, threat hunting with
   UDM / KQL queries, threat modelling per client, public threat feeds (CISA KEV, botnet C2, malicious IPs,
   phishing / malware URLs) and an IP / domain / URL / CVE investigator.
-- **AI Chat** and an **MCP server** (OAuth 2.1), so Claude, ChatGPT and other MCP clients can query DEMC read-only
+- **AI Chat** and an **MCP server** (OAuth 2.1), so Claude, ChatGPT and other MCP clients can query AgenticSOC read-only
   with the user's own permissions.
 - **Security**: role-based permissions, TOTP 2FA with recovery codes, an organisation 2FA policy, login lockout,
   audit log, and encrypted storage of integration keys.
 - **Demo environment**: a separate database with realistic sample data for demos and training.
 
-AI features work with any configured provider (Anthropic Claude, OpenAI, Azure OpenAI, Google Gemini, Ollama). DEMC only reads from Google
+AI features work with any configured provider (Anthropic Claude, OpenAI, Azure OpenAI, Google Gemini, Ollama). AgenticSOC only reads from Google
 SecOps and MISP; it never writes to them.
 
 ## Stack

@@ -7,7 +7,7 @@ import nodemailer from 'nodemailer';
 import 'server-only';
 
 // Email sender set in Admin > Integrations (integration_settings id "email").
-// One sender for every DEMC email: Broadcast here, and the reminders and
+// One sender for every AgenticSOC email: Broadcast here, and the reminders and
 // alerts of the Express schedulers (demc-express/utils/mail/email-settings.ts
 // reads the same row). Secrets are stored encrypted and never sent back to
 // the browser. When nothing is saved, the old environment variables are used.

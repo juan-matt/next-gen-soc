@@ -7,11 +7,11 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { NextApiRequest, NextApiResponse } from 'next';
 import 'server-only';
 
-// DEMC as a remote MCP server (Streamable HTTP, JSON responses) for Claude,
+// AgenticSOC as a remote MCP server (Streamable HTTP, JSON responses) for Claude,
 // ChatGPT and other AI clients. Read-only: it serves the same tools as the
-// DEMC AI Chat, limited by the signed-in user's permissions. Clients connect
+// AgenticSOC AI Chat, limited by the signed-in user's permissions. Clients connect
 // with OAuth 2.1 (dynamic client registration + PKCE); the user approves the
-// connection on a DEMC page while logged in (with 2FA, if on).
+// connection on an AgenticSOC page while logged in (with 2FA, if on).
 //
 // Public URLs (rewritten in next.config.ts to /api/mcp-public/...):
 //   /mcp                                     MCP endpoint
@@ -56,7 +56,7 @@ export const protectedResourceMetadata = () => ({
   authorization_servers: [origin()],
   scopes_supported: [MCP_SCOPE],
   bearer_methods_supported: ['header'],
-  resource_name: 'DEMC',
+  resource_name: 'AgenticSOC',
   resource_documentation: `${origin()}/demc/admin/mcp-server`
 });
 
@@ -163,7 +163,7 @@ export const registerClient = async (body: Record<string, unknown>, ip: string |
   const count = hit && hit.hour === hour ? hit.count + 1 : 1;
   registrations.set(key, { hour, count });
   if (count > 30) throw new OAuthError(429, 'too_many_requests', 'Too many client registrations. Try again later.');
-  if (!(await getMcpSettings()).enabled) throw new OAuthError(403, 'access_denied', 'The DEMC MCP server is turned off.');
+  if (!(await getMcpSettings()).enabled) throw new OAuthError(403, 'access_denied', 'The AgenticSOC MCP server is turned off.');
 
   const uris = Array.isArray(body.redirect_uris) ? body.redirect_uris : [];
   if (!uris.length || uris.length > 10) throw new OAuthError(400, 'invalid_redirect_uri', 'Give 1-10 redirect_uris.');
@@ -258,7 +258,7 @@ export const startAuthorize = async (query: Record<string, string | string[] | u
   if (resource && resource.replace(/\/$/, '') !== mcpUrl() && resource.replace(/\/$/, '') !== origin()) {
     return fail('invalid_target', `Unknown resource ${resource}.`);
   }
-  if (!(await getMcpSettings()).enabled) return fail('access_denied', 'The DEMC MCP server is turned off.');
+  if (!(await getMcpSettings()).enabled) return fail('access_denied', 'The AgenticSOC MCP server is turned off.');
   const request: IAuthRequest = { clientId: client.id, redirectUri, challenge, state, scope: MCP_SCOPE, at: Date.now() };
   return `${origin()}/demc/mcp-authorize?request=${encodeURIComponent(encrypt(JSON.stringify(request)))}`;
 };
@@ -291,7 +291,7 @@ export const describeRequest = async (raw: unknown, userId: string) => {
 export const decideRequest = async (raw: unknown, userId: string, approve: boolean): Promise<string> => {
   const request = readRequest(raw);
   if (!approve) return withParams(request.redirectUri, { error: 'access_denied', error_description: 'The user declined.', state: request.state, iss: origin() });
-  if (!(await getMcpSettings()).enabled) throw new ApiError(400, 'The DEMC MCP server is turned off.');
+  if (!(await getMcpSettings()).enabled) throw new ApiError(400, 'The AgenticSOC MCP server is turned off.');
   if (!(await canUse(userId))) throw new ApiError(403, `You need the ${MCP_USE_PERMISSION} permission to connect an AI app.`);
   const client = await getClient(request.clientId);
   if (!client || !redirectAllowed(client.redirectUris, request.redirectUri)) throw new ApiError(400, 'The AI app is no longer registered.');
@@ -358,7 +358,7 @@ const issueTokens = async (clientId: string, userId: string, scope: string, gran
 export const exchangeToken = async (req: NextApiRequest) => {
   const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
   const client = await authenticateClient(req, body);
-  if (!(await getMcpSettings()).enabled) throw new OAuthError(400, 'access_denied', 'The DEMC MCP server is turned off.');
+  if (!(await getMcpSettings()).enabled) throw new OAuthError(400, 'access_denied', 'The AgenticSOC MCP server is turned off.');
 
   if (body.grant_type === 'authorization_code') {
     const code = typeof body.code === 'string' ? body.code : '';
@@ -436,7 +436,7 @@ export const authenticateBearer = async (req: NextApiRequest): Promise<IMcpCalle
   return { userId: row.userId, grantId: row.grantId, clientName: client?.name ?? 'MCP client', permissions };
 };
 
-export const sendUnauthorized = (res: NextApiResponse, description = 'Connect DEMC with OAuth first.'): void => {
+export const sendUnauthorized = (res: NextApiResponse, description = 'Connect AgenticSOC with OAuth first.'): void => {
   res.setHeader(
     'WWW-Authenticate',
     `Bearer resource_metadata="${resourceMetadataUrl()}", scope="${MCP_SCOPE}", error="invalid_token", error_description="${description}"`
@@ -454,10 +454,10 @@ interface IRpc {
 }
 
 const SERVER_INSTRUCTIONS = [
-  'DEMC is the SOC Engineering platform of the SOC team: clients, log sources and ingestion SLA, detection use cases and rules, MITRE ATT&CK coverage, threat intel articles, threat hunts, threat feeds, security news, Google SecOps cases/alerts and Jira tickets.',
+  'AgenticSOC is the SOC Engineering platform of the SOC team: clients, log sources and ingestion SLA, detection use cases and rules, MITRE ATT&CK coverage, threat intel articles, threat hunts, threat feeds, security news, Google SecOps cases/alerts and Jira tickets.',
   'Every tool is read-only. The data is confidential client data: do not repeat it outside the conversation with this user.',
-  'Indicator lookups never query AbuseIPDB (API quota) or MISP; tell the analyst to check AbuseIPDB by hand in DEMC (Other > AbuseIPDB) when needed.',
-  'Use list_clients first when you need a client name or code. Cite DEMC record ids and links when you use them.'
+  'Indicator lookups never query AbuseIPDB (API quota) or MISP; tell the analyst to check AbuseIPDB by hand in AgenticSOC (Other > AbuseIPDB) when needed.',
+  'Use list_clients first when you need a client name or code. Cite AgenticSOC record ids and links when you use them.'
 ].join(' ');
 
 const toolSchema = (tool: IChatTool) => ({
@@ -517,7 +517,7 @@ const handleOne = async (caller: IMcpCaller, msg: IRpc): Promise<object | null> 
       return reply({
         protocolVersion: SUPPORTED_PROTOCOLS.includes(asked) ? asked : SUPPORTED_PROTOCOLS[1],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: 'demc', title: 'DEMC', version: '1.0.0' },
+        serverInfo: { name: 'demc', title: 'AgenticSOC', version: '1.0.0' },
         instructions: SERVER_INSTRUCTIONS
       });
     }

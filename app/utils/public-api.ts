@@ -5,7 +5,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { NextApiRequest, NextApiResponse } from 'next';
 import 'server-only';
 
-// DEMC API: requests carry an API key (Authorization: Bearer demc_... or
+// AgenticSOC API: requests carry an API key (Authorization: Bearer demc_... or
 // X-API-Key). Keys are stored as SHA-256 hashes; scopes and an optional
 // client limit what each key can do.
 
@@ -70,7 +70,7 @@ export const publicApi =
 
       const raw = readKey(req);
       if (!raw || !/^demc_[A-Za-z0-9_-]{20,80}$/.test(raw)) {
-        return fail(401, 'Send a DEMC API key in the Authorization header (Bearer demc_...) or X-API-Key.');
+        return fail(401, 'Send an AgenticSOC API key in the Authorization header (Bearer demc_...) or X-API-Key.');
       }
       const row = await prisma.apiKeys.findFirst({ where: { keyHash: hashKey(raw), deletedAt: null } });
       if (!row || !row.isActive) return fail(401, 'This API key is not valid or has been revoked.');

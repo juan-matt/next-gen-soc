@@ -56,7 +56,7 @@ function RecoveryCodes(props: { codes: string[] }): ReactElement {
   const { t } = useI18n();
   const text = props.codes.join('\n');
   const download = (): void => {
-    const blob = new Blob([`DEMC recovery codes (each works once)\n\n${text}\n`], { type: 'text/plain' });
+    const blob = new Blob([`AgenticSOC recovery codes (each works once)\n\n${text}\n`], { type: 'text/plain' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -141,7 +141,7 @@ export default function AccountSecurityPage(): ReactElement {
   return (
     <Box className="space-y-3">
       <Breadcrumbs separator={<NavigateNextIcon fontSize="small" />} className="items-center pb-2 select-none">
-        <Box className="text-sm">DEMC</Box>
+        <Box className="text-sm">AgenticSOC</Box>
         <Box className="text-sm">
           <T>Account</T>
         </Box>
@@ -163,9 +163,9 @@ export default function AccountSecurityPage(): ReactElement {
           ) : null}
         </Box>
         <Box className="text-sm">
-          {t('After your password, DEMC asks for a 6-digit code from an authenticator app on your phone (Google Authenticator, Microsoft Authenticator, 1Password, Authy...). Someone who learns your password still cannot log in.')}
+          {t('After your password, AgenticSOC asks for a 6-digit code from an authenticator app on your phone (Google Authenticator, Microsoft Authenticator, 1Password, Authy...). Someone who learns your password still cannot log in.')}
         </Box>
-        {demo ? <Alert severity="info">{t('Manage 2FA in the main DEMC, not in the demo environment.')}</Alert> : null}
+        {demo ? <Alert severity="info">{t('Manage 2FA in the main AgenticSOC, not in the demo environment.')}</Alert> : null}
         {status?.resetAt && !status.enabled ? (
           <Alert severity="info">{`${t('An admin reset your 2FA on')} ${fmt(status.resetAt)}. ${t('Set it up again below.')}`}</Alert>
         ) : null}
@@ -175,7 +175,7 @@ export default function AccountSecurityPage(): ReactElement {
             {status.enabled
               ? t('Your organisation requires 2FA. You are set up.')
               : status.requirement.overdue
-                ? t('Your organisation requires 2FA. Set it up now to keep using DEMC.')
+                ? t('Your organisation requires 2FA. Set it up now to keep using AgenticSOC.')
                 : `${t('Your organisation requires 2FA. Set it up before')} ${fmt(status.requirement.deadline)}.`}
           </Alert>
         ) : null}
@@ -224,7 +224,7 @@ export default function AccountSecurityPage(): ReactElement {
               <Box className="flex justify-center">
                 <Box
                   className="h-52 w-52 rounded-md bg-white p-2"
-                  // Generated on the DEMC server from the otpauth link (qrcode library): an SVG string.
+                  // Generated on the AgenticSOC server from the otpauth link (qrcode library): an SVG string.
                   dangerouslySetInnerHTML={{ __html: setup.qrSvg }}
                 />
               </Box>

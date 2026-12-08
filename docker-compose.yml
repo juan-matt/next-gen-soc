@@ -1,4 +1,4 @@
-# DEMC stack — exposed at https://${DEMC_DOMAIN} through the Dokploy Traefik.
+# AgenticSOC stack — exposed at https://${DEMC_DOMAIN} through the Dokploy Traefik.
 #
 #   docker compose up -d --build
 #
@@ -108,7 +108,7 @@ services:
     expose:
       - 3001
   searxng:
-    # Web search for DEMC (any AI model). Internal only: no published port.
+    # Web search for AgenticSOC (any AI model). Internal only: no published port.
     image: searxng/searxng:latest
     restart: unless-stopped
     environment:

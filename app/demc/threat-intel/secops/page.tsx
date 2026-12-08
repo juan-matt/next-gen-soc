@@ -330,7 +330,7 @@ function ItemDialog(props: {
               <AnalysisDetail id={latest.id} onRunQuery={props.onRunQuery} />
             ) : (
               <Box className="text-sm" sx={{ color: 'text.secondary' }}>
-                Not analysed yet. DEMC reads the {props.kind} from SecOps (read-only), looks up the raw events and
+                Not analysed yet. AgenticSOC reads the {props.kind} from SecOps (read-only), looks up the raw events and
                 the other events of its entities, checks MISP and AbuseIPDB, and AI writes the verdict and the summary
                 in the triage template (Playbook tab).
               </Box>
@@ -797,7 +797,7 @@ function SecopsPageInner(): ReactElement {
       <TiBreadcrumbs items={['SecOps Cases & Alerts']} />
       <Box className="text-xs" sx={{ color: 'text.secondary' }}>
         Read-only access to each client&apos;s Google SecOps through Google&apos;s SecOps MCP server,
-        using the client&apos;s connection in Admin &gt; AI Provider &gt; MCP Connectors. DEMC does not change,
+        using the client&apos;s connection in Admin &gt; AI Provider &gt; MCP Connectors. AgenticSOC does not change,
         comment on or close cases and alerts.
       </Box>
       {isLoading ? <CircularProgress size={24} /> : null}

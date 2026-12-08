@@ -5,7 +5,7 @@ import { createHash } from 'crypto';
 import 'server-only';
 
 // Global threat feeds: public lists downloaded on a schedule and kept in
-// ti_feed_items. Only downloads: no value DEMC checks is ever sent to a feed.
+// ti_feed_items. Only downloads: no value AgenticSOC checks is ever sent to a feed.
 // The IP / URL check looks values up here first.
 
 export type FeedKind = 'ip' | 'cidr' | 'url' | 'domain' | 'cve';
@@ -36,7 +36,7 @@ interface IFeedSource {
   fetch: (key: string | null) => Promise<IFeedItem[]>;
 }
 
-const UA = { 'User-Agent': 'DEMC-ThreatFeeds/1.0' };
+const UA = { 'User-Agent': 'AgenticSOC-ThreatFeeds/1.0' };
 const get = async (url: string, timeout = 60_000): Promise<string> =>
   (await axios.get<string>(url, { timeout, headers: UA, responseType: 'text', transformResponse: (d) => d })).data;
 

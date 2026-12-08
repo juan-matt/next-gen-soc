@@ -23,17 +23,6 @@ export default function Header() {
                 priority
                 unoptimized
               />
-              <Box
-                className="mr-2 ml-3 h-full w-[1px] border-l"
-                sx={{ borderColor: 'divider' }}
-              />
-              <Image
-                src="/demc.png"
-                alt="DEMC logo"
-                width={52}
-                height={64}
-                priority
-              />
             </Box>
           </Box>
           <Box className="flex items-center gap-4">

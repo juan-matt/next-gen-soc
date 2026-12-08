@@ -21,7 +21,7 @@ import { Box, Fab, IconButton, ListItemText, Menu, MenuItem, Paper, Tooltip, Zoo
 import { usePathname, useRouter } from 'next/navigation';
 import { ReactElement, useEffect, useState } from 'react';
 
-// Floating "Ask AI" button at the bottom right of every DEMC page.
+// Floating "Ask AI" button at the bottom right of every AgenticSOC page.
 // Ctrl+K (Cmd+K on Mac) opens it too.
 export default function AiChatFloating(): ReactElement | null {
   const pathname = usePathname();
@@ -72,7 +72,7 @@ export default function AiChatFloating(): ReactElement | null {
   return (
     <>
       <Zoom in={!open}>
-        <Tooltip title={t('Ask DEMC AI (Ctrl+K)')} placement="left">
+        <Tooltip title={t('Ask AgenticSOC AI (Ctrl+K)')} placement="left">
           <Fab
             color="secondary"
             onClick={(): void => setOpen(true)}
@@ -102,7 +102,7 @@ export default function AiChatFloating(): ReactElement | null {
           >
             <AiIcon fontSize="small" />
             <Box className="flex-1 truncate text-sm font-semibold">
-              {chatId ? chats?.find((c) => c.id === chatId)?.title ?? 'DEMC AI' : 'DEMC AI'}
+              {chatId ? chats?.find((c) => c.id === chatId)?.title ?? 'AgenticSOC AI' : 'AgenticSOC AI'}
             </Box>
             <Tooltip title={t('New chat')}>
               <IconButton size="small" color="inherit" onClick={(): void => choose(null)}>

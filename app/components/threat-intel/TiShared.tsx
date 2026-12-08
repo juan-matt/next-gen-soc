@@ -95,7 +95,7 @@ export function TiBreadcrumbs(props: { items: ReactNode[] }): ReactElement {
       separator={<NavigateNextIcon fontSize="small" />}
       className="items-center pb-2 select-none"
     >
-      <Box className="text-sm">DEMC</Box>
+      <Box className="text-sm">AgenticSOC</Box>
       <Box className="text-sm">Threat Intel</Box>
       {props.items.map((item, index) => (
         <Box

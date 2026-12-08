@@ -85,7 +85,7 @@ export default function McpServerPage(): ReactElement {
   return (
     <Box className="space-y-3">
       <Breadcrumbs separator={<NavigateNextIcon fontSize="small" />} className="items-center pb-2 select-none">
-        <Box className="text-sm">DEMC</Box>
+        <Box className="text-sm">AgenticSOC</Box>
         <Box className="text-sm">
           <T>Admin</T>
         </Box>
@@ -99,7 +99,7 @@ export default function McpServerPage(): ReactElement {
       ) : (
         <>
           <Section
-            title={t('DEMC as an MCP server')}
+            title={t('AgenticSOC as an MCP server')}
             action={
               <Box className="flex items-center gap-2">
                 <Chip size="small" color={data.enabled ? 'success' : 'default'} label={data.enabled ? t('On') : t('Off')} />
@@ -110,11 +110,11 @@ export default function McpServerPage(): ReactElement {
             }
           >
             <Box className="text-sm">
-              {t('AI apps such as Claude and ChatGPT can connect to DEMC and use the same read-only tools as the DEMC AI Chat: clients, log sources and SLA, detections, coverage, threat intel, hunts, feeds, news, SecOps cases and Jira. Each person connects with their own DEMC login (OAuth, with 2FA if on) and sees only what their permissions allow.')}
+              {t('AI apps such as Claude and ChatGPT can connect to AgenticSOC and use the same read-only tools as the AgenticSOC AI Chat: clients, log sources and SLA, detections, coverage, threat intel, hunts, feeds, news, SecOps cases and Jira. Each person connects with their own AgenticSOC login (OAuth, with 2FA if on) and sees only what their permissions allow.')}
             </Box>
             {data.demo ? <Alert severity="info">{t('The MCP server is not available in the demo environment.')}</Alert> : null}
             <Alert severity="warning">
-              {t('What a connected app reads from DEMC is sent to that AI provider (Anthropic, OpenAI...). Only connect apps your organisation allows for client data. MISP data and AbuseIPDB lookups are never served.')}
+              {t('What a connected app reads from AgenticSOC is sent to that AI provider (Anthropic, OpenAI...). Only connect apps your organisation allows for client data. MISP data and AbuseIPDB lookups are never served.')}
             </Alert>
             <Box className="space-y-1">
               <Box className="text-sm font-semibold">{t('Server URL')}</Box>
@@ -123,11 +123,11 @@ export default function McpServerPage(): ReactElement {
             <Box className="grid gap-3 md:grid-cols-3">
               <Box className="space-y-1 text-sm">
                 <Box className="font-semibold">Claude (claude.ai / Desktop)</Box>
-                <Box>{t('Settings > Connectors > Add custom connector. Paste the server URL, then Connect and allow access on the DEMC page.')}</Box>
+                <Box>{t('Settings > Connectors > Add custom connector. Paste the server URL, then Connect and allow access on the AgenticSOC page.')}</Box>
               </Box>
               <Box className="space-y-1 text-sm">
                 <Box className="font-semibold">ChatGPT</Box>
-                <Box>{t('Settings > Apps & Connectors > Advanced: turn on Developer mode, then Create. Paste the server URL, authentication OAuth, then allow access on the DEMC page.')}</Box>
+                <Box>{t('Settings > Apps & Connectors > Advanced: turn on Developer mode, then Create. Paste the server URL, authentication OAuth, then allow access on the AgenticSOC page.')}</Box>
               </Box>
               <Box className="space-y-1 text-sm">
                 <Box className="font-semibold">Claude Code</Box>
@@ -137,7 +137,7 @@ export default function McpServerPage(): ReactElement {
             </Box>
             {data.canManage ? (
               <Alert severity="info">
-                {t('Cloudflare Access must let AI providers reach these paths without a Cloudflare login (Bypass policy): /mcp, /oauth/register, /oauth/token, /oauth/revoke and /.well-known/. Keep /oauth/authorize and the rest of DEMC behind Cloudflare Access.')}
+                {t('Cloudflare Access must let AI providers reach these paths without a Cloudflare login (Bypass policy): /mcp, /oauth/register, /oauth/token, /oauth/revoke and /.well-known/. Keep /oauth/authorize and the rest of AgenticSOC behind Cloudflare Access.')}
               </Alert>
             ) : null}
             {!data.canUse ? <Alert severity="error">{t('You need the mcp-server.view permission to connect an AI app.')}</Alert> : null}

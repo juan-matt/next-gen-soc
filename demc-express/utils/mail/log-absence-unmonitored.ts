@@ -27,7 +27,7 @@ export const sendLogAbsenceUnmonitored = async (
     .map((logType: string): string => logType.trim())
     .filter((logType: string): boolean => logType.length > 0).length;
 
-  const subject = `[DEMC] Log Absence - ${logTypeCount} Log Type${logTypeCount > 1 ? 's' : ''} Unmonitored - ${customerName}`;
+  const subject = `[AgenticSOC] Log Absence - ${logTypeCount} Log Type${logTypeCount > 1 ? 's' : ''} Unmonitored - ${customerName}`;
   const statusDescription = `Unmonitored log type detected. The following log type${logTypeCount > 1 ? 's' : ''} requires your attention:`;
 
   const body = `
@@ -79,7 +79,7 @@ export const sendLogAbsenceUnmonitored = async (
       <tbody>
         <tr>
           <td style="${noteStyle}">
-            Please register this log type as an asset in DEMC immediately.
+            Please register this log type as an asset in AgenticSOC immediately.
           </td>
         </tr>
       </tbody>

@@ -19,8 +19,8 @@ export const sendSecretKeyExpiryReminder = async (
 ): Promise<void> => {
   const subject =
     daysLeft === 0
-      ? `[DEMC] Secret/Key '${toolName}' has expired`
-      : `[DEMC] Secret/Key '${toolName}' is about to expire in ${daysLeft} day${
+      ? `[AgenticSOC] Secret/Key '${toolName}' has expired`
+      : `[AgenticSOC] Secret/Key '${toolName}' is about to expire in ${daysLeft} day${
           daysLeft > 1 ? 's' : ''
         }`;
 

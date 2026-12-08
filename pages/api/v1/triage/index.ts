@@ -18,16 +18,16 @@ export default publicApi({
         throw new ApiError(400, 'Send at least a caseId, an alertId, the alert data or entities.');
       }
 
-      // Client: the key's client, or customerId (DEMC id, code or name).
+      // Client: the key's client, or customerId (AgenticSOC id, code or name).
       const matchCustomer = await customerMatcher();
       const asked = body.customerId ?? body.client ?? body.environment;
       const askedId = asked ? matchCustomer(asked) : null;
-      if (asked && !askedId) throw new ApiError(400, `No DEMC client matches "${String(asked).slice(0, 100)}".`);
+      if (asked && !askedId) throw new ApiError(400, `No AgenticSOC client matches "${String(asked).slice(0, 100)}".`);
       if (key.customerId && askedId && askedId !== key.customerId) {
         throw new ApiError(403, 'This API key can only send alerts for its own client.');
       }
       const customerId = key.customerId ?? askedId;
-      if (!customerId) throw new ApiError(400, 'Give customerId (DEMC client id, code or name), or use a key tied to a client.');
+      if (!customerId) throw new ApiError(400, 'Give customerId (AgenticSOC client id, code or name), or use a key tied to a client.');
 
       const kind = input.caseId ? 'case' : 'alert';
       const externalId = (input.caseId ?? input.alertIds[0] ?? input.alertName ?? 'playbook').slice(0, 200);
@@ -65,7 +65,7 @@ export default publicApi({
       }
 
       const llm = await requireLlm().catch(() => {
-        throw new ApiError(503, 'No AI provider is set up in DEMC.');
+        throw new ApiError(503, 'No AI provider is set up in AgenticSOC.');
       });
       const row = await prisma.tiSecopsAnalyses.create({
         data: {

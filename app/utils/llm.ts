@@ -89,7 +89,7 @@ export const getActiveLlm = async (): Promise<ILlmConfig | null> => {
 // Providers with a built-in web search tool: Anthropic, Gemini, OpenRouter
 // (an "openai-compatible" provider whose base URL is openrouter.ai) and
 // OpenAI itself (api.openai.com, Responses API). Gateways that only look
-// like OpenAI usually drop the tool, so they use DEMC's own search instead
+// like OpenAI usually drop the tool, so they use AgenticSOC's own search instead
 // (see web-search.ts).
 export const isOpenAiOfficial = (llm: { provider: string; baseUrl: string | null }): boolean => {
   if (llm.provider !== 'openai') return false;
@@ -338,7 +338,7 @@ const chatStream = async (
     if (llm.provider === 'azure-openai') headers['api-key'] = llm.apiKey;
     else headers.Authorization = `Bearer ${llm.apiKey}`;
   }
-  if (isOpenRouter(llm)) headers['X-Title'] = 'DEMC';
+  if (isOpenRouter(llm)) headers['X-Title'] = 'AgenticSOC';
 
   let response: Response;
   try {

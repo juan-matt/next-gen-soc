@@ -1,4 +1,4 @@
-# DEMC stack for Dokploy (Compose -> Provider: Raw).
+# AgenticSOC stack for Dokploy (Compose -> Provider: Raw).
 # Paste this file into Dokploy, and the contents of .env into the Environment tab.
 #
 # Uses images already built on this server. After code changes, rebuild with:
@@ -110,7 +110,7 @@ services:
     expose:
       - 3001
   searxng:
-    # Web search for DEMC (any AI model). Internal only: no published port.
+    # Web search for AgenticSOC (any AI model). Internal only: no published port.
     image: searxng/searxng:latest
     restart: unless-stopped
     environment:

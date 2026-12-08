@@ -10,7 +10,7 @@ export default apiHandler({
     res.status(200).json({ isSuccess: true, message: 'OK', data: { ...status, requirement } });
   },
   POST: async (req, res, session) => {
-    if (isDemoMode()) throw new ApiError(400, 'Manage 2FA in the main DEMC, not in the demo environment.');
+    if (isDemoMode()) throw new ApiError(400, 'Manage 2FA in the main AgenticSOC, not in the demo environment.');
     const body = (req.body ?? {}) as Record<string, unknown>;
     const userId = session.id!;
     switch (body.action) {

@@ -1,0 +1,48 @@
+// ===============
+// Import Tailwind
+@use "tailwindcss";
+
+// Tailwind `dark:` follows the mode MUI puts on <html> (class "dark").
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-particle-primary: oklch(0.38 0.122 357.69);    // #711d42
+  --color-particle-secondary: oklch(0.68 0.1585 59.8);   // #dd7c06
+  --color-severity-critical: oklch(0.61 0.2082 22.24);   // #e63946
+  --color-severity-high: oklch(0.73 0.16 45.41);         // #f9844a
+  --color-severity-medium: oklch(0.641 0.135 103.047);   // #9c8f00
+  --color-severity-low: oklch(0.7 0.1167 238.01);        // #4ea8de
+}
+
+// ======================================
+// Page colours follow the MUI colour scheme
+body {
+  background-color: var(--mui-palette-background-default);
+  color: var(--mui-palette-text-primary);
+}
+
+// =================
+// Styling Scrollbar
+::-webkit-scrollbar {
+  width: 6px;
+  height: 5px;
+  background-color: #bbbbbb;
+}
+::-webkit-scrollbar-thumb {
+  background-color: #6f7171;
+  border-radius: 10px;
+}
+
+// ================================================
+// Used in app/components/header/HeaderGreeting.tsx
+.typed-cursor {
+  padding-left: 3px;
+  color: #df9755;
+  margin-bottom: 3px;
+}
+.dark ::-webkit-scrollbar {
+  background-color: #1f2430;
+}
+.dark ::-webkit-scrollbar-thumb {
+  background-color: #4b5263;
+}

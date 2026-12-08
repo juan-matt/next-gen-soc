@@ -1,0 +1,145 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../prisma-mdr/client"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+model Customers {
+  id        String @id @default(cuid()) @db.Char(25)
+  code      String @unique @db.VarChar(10)
+  name      String @db.VarChar(50)
+  region    String @db.VarChar(5)
+  accountId String @map("account_id") @db.VarChar(20)
+
+  customerSites CustomerSites[] @relation("CustomersCustomerSites")
+  versions      Versions[]      @relation("CustomersVersions")
+
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  @@map("customers")
+}
+
+model CustomerSites {
+  id     String @id @default(cuid()) @db.Char(25)
+  code   String @unique @db.VarChar(10)
+  name   String @db.VarChar(50)
+  siteId String @map("site_id") @db.VarChar(20)
+
+  customerId String    @map("customer_id") @db.Char(25)
+  customer   Customers @relation("CustomersCustomerSites", fields: [customerId], references: [id])
+
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  @@map("customer_sites")
+}
+
+model Versions {
+  id           String   @id @default(cuid()) @db.Char(25)
+  versionName  String   @map("version_name") @db.VarChar(50)
+  periodDate   DateTime @map("period_date")
+  totalFetched Int      @default(0) @map("total_fetched")
+  totalFlagged Int      @default(0) @map("total_flagged")
+
+  customerId       String             @map("customer_id") @db.Char(25)
+  customer         Customers          @relation("CustomersVersions", fields: [customerId], references: [id])
+  endpoints        Endpoints[]        @relation("EndpointsVersions")
+  flaggedEndpoints FlaggedEndpoints[] @relation("FlaggedEndpointsVersions")
+
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  @@unique([versionName, customerId])
+  @@map("versions")
+}
+
+model Endpoints {
+  id                   String   @id @default(cuid()) @db.Char(25)
+  uuid                 String   @db.VarChar(255)
+  agentVersion         String   @map("agent_version") @db.VarChar(50)
+  computerName         String   @map("computer_name") @db.VarChar(100)
+  machineType          String   @map("machine_type") @db.VarChar(50)
+  osType               String   @default("") @map("os_type") @db.VarChar(50)
+  serialNumber         String   @default("") @map("serial_number") @db.VarChar(100)
+  lastLoggedInUserName String   @default("") @map("last_logged_in_user_name") @db.VarChar(100)
+  lastActiveDate       DateTime @map("last_active_date")
+  operationalState     String   @default("") @map("operational_state") @db.VarChar(255)
+  isDecommissioned     Boolean  @default(false) @map("is_decommissioned")
+  isUninstalled        Boolean  @default(false) @map("is_uninstalled")
+  accountName          String   @map("account_name") @db.VarChar(100)
+  siteName             String   @map("site_name") @db.VarChar(100)
+  userActionsNeeded    Json     @map("user_actions_needed")
+  missingPermissions   Json     @map("missing_permissions")
+
+  status              String    @default("new_data") @db.VarChar(50)
+  flagConditions      Json      @map("flag_conditions")
+  pendingActionStatus String    @map("pending_action_status") @db.Text
+  actionToDo          String    @map("action_to_do") @db.Text
+  progressUpdate      String    @map("progress_update") @db.Text
+  furtherChecking     String    @map("further_checking") @db.Text
+  resolvedDate        DateTime? @map("resolved_date")
+
+  versionId String   @map("version_id") @db.Char(25)
+  version   Versions @relation("EndpointsVersions", fields: [versionId], references: [id])
+
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  @@map("endpoints")
+}
+
+model FlaggedEndpoints {
+  id                   String   @id @default(cuid()) @db.Char(25)
+  uuid                 String   @db.VarChar(255)
+  agentVersion         String   @map("agent_version") @db.VarChar(50)
+  computerName         String   @map("computer_name") @db.VarChar(100)
+  machineType          String   @map("machine_type") @db.VarChar(50)
+  osType               String   @default("") @map("os_type") @db.VarChar(50)
+  serialNumber         String   @default("") @map("serial_number") @db.VarChar(100)
+  lastLoggedInUserName String   @default("") @map("last_logged_in_user_name") @db.VarChar(100)
+  lastActiveDate       DateTime @map("last_active_date")
+  operationalState     String   @default("") @map("operational_state") @db.VarChar(255)
+  isDecommissioned     Boolean  @default(false) @map("is_decommissioned")
+  isUninstalled        Boolean  @default(false) @map("is_uninstalled")
+  accountName          String   @map("account_name") @db.VarChar(100)
+  siteName             String   @map("site_name") @db.VarChar(100)
+  userActionsNeeded    Json     @map("user_actions_needed")
+  missingPermissions   Json     @map("missing_permissions")
+
+  status              String    @db.VarChar(50)
+  flagConditions      Json      @map("flag_conditions")
+  pendingActionStatus String    @map("pending_action_status") @db.Text
+  actionToDo          String    @map("action_to_do") @db.Text
+  progressUpdate      String    @map("progress_update") @db.Text
+  furtherChecking     String    @map("further_checking") @db.Text
+  resolvedDate        DateTime? @map("resolved_date")
+
+  versionId String   @map("version_id") @db.Char(25)
+  version   Versions @relation("FlaggedEndpointsVersions", fields: [versionId], references: [id])
+
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  @@map("flagged_endpoints")
+}
+
+model AgentVersion {
+  id         String @id @default(cuid()) @db.Char(25)
+  osType     String @map("os_type") @db.VarChar(50)
+  minVersion String @map("min_version") @db.VarChar(50)
+
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  @@map("agent_version")
+}

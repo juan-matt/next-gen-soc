@@ -1,0 +1,46 @@
+# OS-related files
+.DS_Store
+desktop.ini
+Thumbs.db
+
+# Editor-related files
+.idea/
+.vscode/
+
+# Dependency-related files
+node_modules/
+
+# Next.js-related files
+/.next/
+/out/
+/build/
+/dist/
+
+# TypeScript-related files
+*.tsbuildinfo
+next-env.d.ts
+
+# Prisma-related files
+/prisma/client/
+/prisma-mdr/client/
+
+# Python-related files
+__pycache__/
+*.py[cod]
+/demc-python/mitre-attack/
+
+# Log-related files
+*.log
+npm-debug.log*
+logs/
+
+# Environment-related files
+.env
+.env.*
+!.env.example
+
+# Certificate-related files
+*.pem
+*.key
+*.cert
+*.crt

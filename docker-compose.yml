@@ -1,0 +1,128 @@
+# DEMC stack — exposed at https://${DEMC_DOMAIN} through the Dokploy Traefik.
+#
+#   docker compose up -d --build
+#
+# Secrets and settings live in .env (see .env.example). Service hostnames
+# (db, web, express, python) are set here and override whatever .env says.
+
+x-app-env: &app-env
+  DATABASE_HOST: db
+  DATABASE_PORT: "3306"
+  DATABASE_USER: ${DB_USER}
+  DATABASE_PASSWORD: ${DB_PASSWORD}
+  DATABASE_NAME: ${DB_NAME}
+  DATABASE_URL: mysql://${DB_USER}:${DB_PASSWORD}@db:3306/${DB_NAME}
+  DATABASE_HOST_MDR: db
+  DATABASE_PORT_MDR: "3306"
+  DATABASE_USER_MDR: ${DB_USER}
+  DATABASE_PASSWORD_MDR: ${DB_PASSWORD}
+  DATABASE_NAME_MDR: ${DB_NAME_MDR}
+  DATABASE_URL_MDR: mysql://${DB_USER}:${DB_PASSWORD}@db:3306/${DB_NAME_MDR}
+  MAIN_API_URL: http://web:3000
+  EXPRESS_API_URL: http://express:3002/
+  PYTHON_API_URL: http://python:3001/
+  SEARXNG_URL: http://searxng:8080
+  MAIN_URL: https://${DEMC_DOMAIN}/
+  NODE_ENV: production
+  TZ: Asia/Jakarta
+
+services:
+  db:
+    image: mariadb:11.4
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+      MARIADB_DATABASE: ${DB_NAME}
+      MARIADB_USER: ${DB_USER}
+      MARIADB_PASSWORD: ${DB_PASSWORD}
+      MDR_DATABASE: ${DB_NAME_MDR}
+      TZ: Asia/Jakarta
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    volumes:
+      - db-data:/var/lib/mysql
+      - ./docker/mariadb-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    # No ports published: the database is reachable only inside this stack.
+
+  init:
+    build: .
+    image: demc-app:latest
+    env_file: .env
+    environment: *app-env
+    command: ["sh", "docker/init.sh"]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  web:
+    image: demc-app:latest
+    restart: unless-stopped
+    env_file: .env
+    environment: *app-env
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    expose:
+      - 3000
+    networks:
+      - default
+      - dokploy-network
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=dokploy-network
+      - traefik.http.routers.demc-web.rule=Host(`${DEMC_DOMAIN}`)
+      - traefik.http.routers.demc-web.entrypoints=web
+      - traefik.http.routers.demc-web.middlewares=redirect-to-https@file
+      - traefik.http.routers.demc-web.service=demc
+      - traefik.http.routers.demc-websecure.rule=Host(`${DEMC_DOMAIN}`)
+      - traefik.http.routers.demc-websecure.entrypoints=websecure
+      - traefik.http.routers.demc-websecure.tls.certresolver=letsencrypt
+      - traefik.http.routers.demc-websecure.service=demc
+      - traefik.http.services.demc.loadbalancer.server.port=3000
+
+  express:
+    image: demc-app:latest
+    restart: unless-stopped
+    env_file: .env
+    environment: *app-env
+    command: ["npx", "tsx", "./demc-express/main.ts"]
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    expose:
+      - 3002
+
+  python:
+    build: ./demc-python
+    image: demc-python:latest
+    restart: unless-stopped
+    environment:
+      AUTH_KEY: ${AUTH_KEY}
+      HOST: 0.0.0.0
+      TZ: Asia/Jakarta
+    expose:
+      - 3001
+  searxng:
+    # Web search for DEMC (any AI model). Internal only: no published port.
+    image: searxng/searxng:latest
+    restart: unless-stopped
+    environment:
+      SEARXNG_BASE_URL: http://searxng:8080/
+      TZ: Asia/Jakarta
+    volumes:
+      - /home/web-app/demc/demc-development/docker/searxng:/etc/searxng
+    expose:
+      - 8080
+
+volumes:
+  db-data:
+    name: demc_db-data
+
+networks:
+  dokploy-network:
+    external: true

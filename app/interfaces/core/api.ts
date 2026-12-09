@@ -132,7 +132,7 @@ export type ISecretKeyAPI = IResponseAPI<ISecretKey[]> & {
 
 // =============
 // Ticket Record
-export type ITicketRecordAPI = IResponseAPI<ITicketRecord[]>;
+export type ITicketRecordAPI = IResponseAPI<ITicketRecord[]> & { jiraUrl?: string | null };
 
 // =========
 // Broadcast

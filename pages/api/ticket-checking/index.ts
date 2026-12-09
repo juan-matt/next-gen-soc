@@ -1,5 +1,6 @@
 import { ETemplateError } from '@/enums/template-error-enum';
 import { ITicketRecordAPI } from '@/interfaces/core/api';
+import { getJiraConfig } from '@/utils/integrations';
 import prisma from '@/utils/prisma';
 import type { NextApiRequest, NextApiResponse } from 'next';
 
@@ -51,10 +52,13 @@ export default async function handler(
         where: { deletedAt: null },
         orderBy: { createdAt: 'desc' }
       });
+      // Site of the Jira connection (Admin > Integrations or JIRA_URL), for ticket links.
+      const jira = await getJiraConfig().catch(() => null);
       return res.status(200).json({
         isSuccess: true,
         message: `Found ${ticketRecords.length} ticket record(s).`,
-        data: ticketRecords
+        data: ticketRecords,
+        jiraUrl: jira?.url ?? null
       });
     }
   } catch (error) {

@@ -4,6 +4,7 @@ import useLoading from '@/hooks/useLoading';
 import { ITicketRecord } from '@/interfaces/core';
 import { ITicketRecordAPI } from '@/interfaces/core/api';
 import { axiosMain } from '@/utils/axios/client';
+import { useState } from 'react';
 import useSWR from 'swr';
 
 const SWR_KEY = '/api/ticket-checking';
@@ -12,6 +13,7 @@ const SYNC_SWR_KEY = '/api/ticket-checking/sync';
 export default function useTicketRecord() {
   const { isLoading: isAction, onStart, onFinish, onError } = useLoading();
   const { getSession } = useSession();
+  const [jiraUrl, setJiraUrl] = useState<string | null>(null);
 
   const {
     data: ticketRecords,
@@ -22,7 +24,7 @@ export default function useTicketRecord() {
     SWR_KEY,
     async (): Promise<ITicketRecord[] | null | undefined> => {
       const session = await getSession();
-      const { isSuccess, message, data }: ITicketRecordAPI = (
+      const { isSuccess, message, data, jiraUrl: site }: ITicketRecordAPI = (
         await axiosMain.get(SWR_KEY, {
           headers: { Authorization: `Bearer ${session?.token}` }
         })
@@ -33,6 +35,7 @@ export default function useTicketRecord() {
         return null;
       }
 
+      setJiraUrl(site ?? null);
       return data as ITicketRecord[];
     }
   );
@@ -74,6 +77,7 @@ export default function useTicketRecord() {
   };
 
   return {
+    jiraUrl,
     ticketRecords,
     isLoading,
     isValidating,

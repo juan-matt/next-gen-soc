@@ -215,7 +215,11 @@ export default async function handler(
         for (const row of rows) {
           for (const [header, field] of Object.entries(fields)) {
             if (field === 'status') continue;
-            const cellValue: unknown = row.fields[header];
+            const cellValue: unknown =
+              row.fields[header] ??
+              (field === 'furtherChecking'
+                ? Object.entries(row.fields).find(([name]) => name.startsWith(`${header} `))?.[1]
+                : undefined);
             if (cellValue === undefined || cellValue === '') continue;
 
             if (field === 'resolvedDate') {

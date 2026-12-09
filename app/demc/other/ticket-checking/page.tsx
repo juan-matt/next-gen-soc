@@ -42,9 +42,6 @@ import {
 } from '@mui/x-data-grid';
 import { ReactElement, useMemo, useState } from 'react';
 
-// Jira site for ticket links, e.g. https://your-site.atlassian.net (optional, set at build time).
-const JIRA_BROWSE_URL = process.env.NEXT_PUBLIC_JIRA_URL ?? '';
-
 const isTicketRecordComplete = (ticketRecord: ITicketRecord): boolean =>
   !!ticketRecord.isSync &&
   !!ticketRecord.isSyncCompletely &&
@@ -61,7 +58,8 @@ export default function OtherTicketCheckingPage(): ReactElement {
     isValidating,
     isAction,
     handleForceSync,
-    handleForceSyncMultiple
+    handleForceSyncMultiple,
+    jiraUrl
   } = useTicketRecord();
 
   const [filters, setFilters] = useState({
@@ -223,8 +221,8 @@ export default function OtherTicketCheckingPage(): ReactElement {
         renderCell: (params: GridRenderCellParams<ITicketRecord>) => {
           const key = params.row.jiraTicketKey;
           if (!key) return '';
-          if (!JIRA_BROWSE_URL) return key;
-          const url = `${JIRA_BROWSE_URL.replace(/\/+$/, '')}/browse/${key}`;
+          if (!jiraUrl) return key;
+          const url = `${jiraUrl.replace(/\/+$/, '')}/browse/${key}`;
           return (
             <Tooltip title={url} arrow>
               <a
@@ -503,7 +501,7 @@ export default function OtherTicketCheckingPage(): ReactElement {
         }
       }
     ],
-    [isAction, canManage, handleForceSync]
+    [isAction, canManage, handleForceSync, jiraUrl]
   );
 
   return (

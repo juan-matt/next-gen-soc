@@ -1,10 +1,14 @@
 import { ApiError } from '@/utils/api-handler';
+import { insecureUrlReason } from '@/utils/secure-url';
 import { decrypt, encrypt } from '@/utils/encryption';
 import prisma from '@/utils/prisma';
 import axios, { AxiosInstance } from 'axios';
 import https from 'node:https';
 import { DEFAULT_TRIAGE_INSTRUCTIONS } from '@/utils/triage-prompt';
 import 'server-only';
+import { cleanEntityOrder, EntityOrderKey, EntityOrderMode, IocCheckMode } from '@/utils/triage-order';
+import type { SecopsViaChoice } from '@/utils/secops-mcp';
+import type { ITriageAutoState } from '@/utils/triage-auto';
 
 // Connections to outside services, set in Admin > Integrations and stored in
 // integration_settings. Secrets are stored encrypted and never sent to the
@@ -69,6 +73,13 @@ const safeDecrypt = (value: string | undefined): string => {
   } catch {
     return '';
   }
+};
+
+// A URL that will receive a credential: https, or http only for an internal host.
+export const checkSecureUrl = (raw: string, label: string): string => {
+  const reason = insecureUrlReason(raw, label);
+  if (reason) throw new ApiError(400, reason);
+  return raw;
 };
 
 // A full http(s) URL from a form, or a 400 error.
@@ -333,6 +344,9 @@ export interface ITriageSettings {
   instructions: string; // the prompt; CASE_DATA is appended to it
   windowHours: number; // searched before and after the alert time
   maxEntities: number;
+  entityOrderMode: EntityOrderMode; // 'custom' (default) or 'by-alert'
+  entityOrder: EntityOrderKey[]; // the custom order, also the fallback of 'by-alert'
+  iocCheckMode: IocCheckMode; // IOC check of external IPs, domains, URLs: 'quick' (default) or 'deep'
 }
 
 export const getTriageSettings = async (): Promise<ITriageSettings> => {
@@ -340,7 +354,10 @@ export const getTriageSettings = async (): Promise<ITriageSettings> => {
   return {
     instructions: stored?.instructions?.trim() || DEFAULT_TRIAGE_INSTRUCTIONS,
     windowHours: Math.min(Math.max(Number(stored?.windowHours) || 24, 1), 168),
-    maxEntities: Math.min(Math.max(Number(stored?.maxEntities) || 10, 1), 25)
+    maxEntities: Math.min(Math.max(Number(stored?.maxEntities) || 10, 1), 25),
+    entityOrderMode: stored?.entityOrderMode === 'by-alert' ? 'by-alert' : 'custom',
+    entityOrder: cleanEntityOrder(stored?.entityOrder),
+    iocCheckMode: stored?.iocCheckMode === 'deep' ? 'deep' : 'quick'
   };
 };
 
@@ -353,9 +370,204 @@ export const saveTriageSettings = async (input: Partial<ITriageSettings>, userId
     {
       instructions: instructions === DEFAULT_TRIAGE_INSTRUCTIONS.trim() ? '' : instructions,
       windowHours: Math.min(Math.max(Number(input.windowHours ?? current.windowHours) || 24, 1), 168),
-      maxEntities: Math.min(Math.max(Number(input.maxEntities ?? current.maxEntities) || 10, 1), 25)
+      maxEntities: Math.min(Math.max(Number(input.maxEntities ?? current.maxEntities) || 10, 1), 25),
+      entityOrderMode: (input.entityOrderMode ?? current.entityOrderMode) === 'by-alert' ? 'by-alert' : 'custom',
+      entityOrder: cleanEntityOrder(input.entityOrder ?? current.entityOrder),
+      iocCheckMode: (input.iocCheckMode ?? current.iocCheckMode) === 'deep' ? 'deep' : 'quick'
     },
     userId
   );
   return getTriageSettings();
+};
+
+// ===== Automatic triage (Playbook tab > Run mode) =====
+
+export type TriageAutoSeverity = 'any' | 'low' | 'medium' | 'high' | 'critical';
+const AUTO_SEVERITIES: TriageAutoSeverity[] = ['any', 'low', 'medium', 'high', 'critical'];
+
+export interface ITriageAutoConfig {
+  mode: 'manual' | 'auto'; // manual (default): triage only from the playbook or the Analyse button
+  source: 'alerts' | 'cases';
+  customerIds: string[];
+  intervalMinutes: number;
+  minSeverity: TriageAutoSeverity;
+  maxPerRun: number; // per client per check
+  via: SecopsViaChoice;
+  enabledAt: string | null; // only alerts / cases created after this are triaged
+}
+
+const cleanAutoConfig = (raw: Partial<ITriageAutoConfig> | null | undefined): ITriageAutoConfig => ({
+  mode: raw?.mode === 'auto' ? 'auto' : 'manual',
+  source: raw?.source === 'cases' ? 'cases' : 'alerts',
+  customerIds: Array.isArray(raw?.customerIds)
+    ? [...new Set(raw.customerIds.filter((id): id is string => typeof id === 'string' && /^[a-z0-9]{20,30}$/i.test(id)))].slice(0, 100)
+    : [],
+  intervalMinutes: Math.min(Math.max(Math.round(Number(raw?.intervalMinutes) || 15), 5), 240),
+  minSeverity: AUTO_SEVERITIES.includes(raw?.minSeverity as TriageAutoSeverity) ? (raw?.minSeverity as TriageAutoSeverity) : 'high',
+  maxPerRun: Math.min(Math.max(Math.round(Number(raw?.maxPerRun) || 5), 1), 20),
+  via: raw?.via === 'mcp' || raw?.via === 'api' ? raw.via : 'auto',
+  enabledAt: typeof raw?.enabledAt === 'string' && !Number.isNaN(Date.parse(raw.enabledAt)) ? raw.enabledAt : null
+});
+
+export const getTriageAutoConfig = async (): Promise<ITriageAutoConfig> =>
+  cleanAutoConfig(await readStored<Partial<ITriageAutoConfig>>('triage-auto'));
+
+export const saveTriageAutoConfig = async (input: Partial<ITriageAutoConfig>, userId: string | null): Promise<ITriageAutoConfig> => {
+  const current = await getTriageAutoConfig();
+  const next = cleanAutoConfig({ ...current, ...input, enabledAt: current.enabledAt });
+  // Switching to automatic starts from now: the backlog is not triaged.
+  next.enabledAt = next.mode === 'auto' ? (current.mode === 'auto' && current.enabledAt ? current.enabledAt : new Date().toISOString()) : null;
+  await writeStored('triage-auto', next, userId);
+  return next;
+};
+
+export const readTriageAutoState = async (): Promise<ITriageAutoState> => {
+  const row = await prisma.integrationSettings.findUnique({ where: { id: 'triage-auto-state' } });
+  try {
+    const parsed = row ? (JSON.parse(row.config) as Partial<ITriageAutoState>) : {};
+    return { lastRunAt: parsed.lastRunAt ?? null, lastRun: parsed.lastRun ?? null };
+  } catch {
+    return { lastRunAt: null, lastRun: null };
+  }
+};
+
+export const writeTriageAutoState = (state: ITriageAutoState): Promise<void> => writeStored('triage-auto-state', state, null);
+
+// ===== EDR / MDR: SentinelOne consoles and Cortex XDR tenants (read-only) =====
+
+export interface IS1Console {
+  id: string;
+  name: string;
+  region: string; // the code MDR > Customer uses (e.g. APNE, APSE)
+  url: string; // https://<console>.sentinelone.net
+  token: string; // decrypted (server only)
+}
+
+export interface ICortexTenant {
+  id: string;
+  name: string;
+  customerId: string | null; // AgenticSOC client of this tenant
+  url: string; // API URL: https://api-<tenant>.xdr.<region>.paloaltonetworks.com
+  keyId: string;
+  key: string; // decrypted (server only)
+  level: 'standard' | 'advanced';
+}
+
+interface IStoredMdr {
+  s1?: { id: string; name: string; region: string; url: string; token: string }[];
+  cortex?: { id: string; name: string; customerId: string | null; url: string; keyId: string; key: string; level: string }[];
+}
+
+const mdrId = (): string => Math.random().toString(36).slice(2, 12);
+const originOf = (raw: string, label: string): string => {
+  const value = raw.trim();
+  try {
+    const url = new URL(/^https?:\/\//i.test(value) ? value : `https://${value}`);
+    if (url.protocol !== 'https:') throw new Error();
+    return url.origin;
+  } catch {
+    throw new ApiError(400, `${label} must be an https URL.`);
+  }
+};
+
+// Stored consoles + the old env settings (MDR_APNE_* / MDR_APSE_*) as fallback.
+export const getS1Consoles = async (): Promise<IS1Console[]> => {
+  const stored = (await readStored<IStoredMdr>('mdr'))?.s1 ?? [];
+  const out: IS1Console[] = stored.map((c) => ({ id: c.id, name: c.name, region: c.region, url: c.url, token: safeDecrypt(c.token) }));
+  for (const region of ['APNE', 'APSE']) {
+    const url = process.env[`MDR_${region}_URL`];
+    const token = process.env[`MDR_${region}_TOKEN`];
+    if (url && token && !out.some((c) => c.region.toUpperCase() === region)) {
+      try {
+        new URL(url); // validates
+        out.push({ id: `env-${region}`, name: `${region} (server env)`, region, url: url.trim().replace(/\/+$/, ''), token });
+      } catch {
+        // bad env URL: ignored
+      }
+    }
+  }
+  return out;
+};
+
+export const getCortexTenants = async (): Promise<ICortexTenant[]> =>
+  ((await readStored<IStoredMdr>('mdr'))?.cortex ?? []).map((t) => ({
+    id: t.id,
+    name: t.name,
+    customerId: t.customerId,
+    url: t.url,
+    keyId: t.keyId,
+    key: safeDecrypt(t.key),
+    level: t.level === 'advanced' ? 'advanced' : 'standard'
+  }));
+
+// Settings view without secrets.
+export const getMdrView = async () => {
+  const consoles = await getS1Consoles();
+  const tenants = await getCortexTenants();
+  return {
+    s1: consoles.map((c) => ({ id: c.id, name: c.name, region: c.region, url: c.url, hasToken: !!c.token, fromEnv: c.id.startsWith('env-') })),
+    cortex: tenants.map((t) => ({ id: t.id, name: t.name, customerId: t.customerId, url: t.url, keyId: t.keyId, hasKey: !!t.key, level: t.level }))
+  };
+};
+
+// Replace the lists; a blank token / key keeps the stored one.
+export const saveMdrSettings = async (
+  input: {
+    s1?: { id?: string; name?: string; region?: string; url?: string; token?: string }[];
+    cortex?: { id?: string; name?: string; customerId?: string | null; url?: string; keyId?: string; key?: string; level?: string }[];
+  },
+  userId: string | null
+): Promise<void> => {
+  const stored = (await readStored<IStoredMdr>('mdr')) ?? {};
+  const next: IStoredMdr = { s1: stored.s1 ?? [], cortex: stored.cortex ?? [] };
+  if (Array.isArray(input.s1)) {
+    next.s1 = input.s1.slice(0, 20).map((c) => {
+      const old = stored.s1?.find((o) => o.id === c.id);
+      const name = String(c.name ?? '').trim().slice(0, 60);
+      const region = String(c.region ?? '').trim().toUpperCase().slice(0, 5);
+      if (!name || !region) throw new ApiError(400, 'Each SentinelOne console needs a name and a region code (up to 5 letters).');
+      const token = String(c.token ?? '').trim();
+      if (!token && !old?.token) throw new ApiError(400, `Enter the API token of ${name}.`);
+      return { id: old?.id ?? mdrId(), name, region, url: originOf(String(c.url ?? ''), `The URL of ${name}`), token: token ? encrypt(token) : old!.token };
+    });
+    const regions = next.s1.map((c) => c.region);
+    if (new Set(regions).size !== regions.length) throw new ApiError(400, 'Each SentinelOne console needs its own region code.');
+    // MDR > Customer picks a console by region code: do not orphan customers.
+    const envRegions = ['APNE', 'APSE'].filter((r) => process.env[`MDR_${r}_URL`] && process.env[`MDR_${r}_TOKEN`]);
+    const { default: prismaMdr } = await import('@/utils/prisma/mdr');
+    const used = await prismaMdr.customers
+      .findMany({ select: { name: true, region: true }, where: { deletedAt: null } })
+      .catch(() => [] as { name: string; region: string }[]);
+    const orphaned = used.filter((u) => !regions.includes(u.region.toUpperCase()) && !envRegions.includes(u.region.toUpperCase()));
+    const lost = orphaned.filter((u) => (stored.s1 ?? []).some((o) => o.region.toUpperCase() === u.region.toUpperCase()));
+    if (lost.length) {
+      throw new ApiError(
+        400,
+        `Region ${[...new Set(lost.map((u) => u.region.toUpperCase()))].join(', ')} is still used by MDR > Customer (${lost
+          .map((u) => u.name)
+          .slice(0, 5)
+          .join(', ')}${lost.length > 5 ? ', …' : ''}). Move those customers to another console first, or keep the region code.`
+      );
+    }
+  }
+  if (Array.isArray(input.cortex)) {
+    next.cortex = input.cortex.slice(0, 50).map((t) => {
+      const old = stored.cortex?.find((o) => o.id === t.id);
+      const name = String(t.name ?? '').trim().slice(0, 60);
+      const keyId = String(t.keyId ?? '').trim().slice(0, 20);
+      if (!name || !/^\d+$/.test(keyId)) throw new ApiError(400, 'Each Cortex XDR tenant needs a name and the numeric API key ID.');
+      const key = String(t.key ?? '').trim();
+      if (!key && !old?.key) throw new ApiError(400, `Enter the API key of ${name}.`);
+      return {
+        id: old?.id ?? mdrId(),
+        name,
+        customerId: typeof t.customerId === 'string' && t.customerId ? t.customerId.slice(0, 25) : null,
+        url: originOf(String(t.url ?? ''), `The API URL of ${name}`),
+        keyId,
+        key: key ? encrypt(key) : old!.key,
+        level: t.level === 'advanced' ? 'advanced' : 'standard'
+      };
+    });
+  }
+  await writeStored('mdr', next, userId);
 };

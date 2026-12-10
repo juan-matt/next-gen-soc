@@ -11,18 +11,22 @@ x-app-env: &app-env
   DATABASE_USER: ${DB_USER}
   DATABASE_PASSWORD: ${DB_PASSWORD}
   DATABASE_NAME: ${DB_NAME}
-  DATABASE_URL: mysql://${DB_USER}:${DB_PASSWORD}@db:3306/${DB_NAME}
+  DATABASE_URL: mysql://${DB_USER}:${DB_PASSWORD}@db:3306/${DB_NAME}?sslcert=/tls/ca.crt&sslaccept=strict
   DATABASE_HOST_MDR: db
   DATABASE_PORT_MDR: "3306"
   DATABASE_USER_MDR: ${DB_USER}
   DATABASE_PASSWORD_MDR: ${DB_PASSWORD}
   DATABASE_NAME_MDR: ${DB_NAME_MDR}
-  DATABASE_URL_MDR: mysql://${DB_USER}:${DB_PASSWORD}@db:3306/${DB_NAME_MDR}
+  DATABASE_URL_MDR: mysql://${DB_USER}:${DB_PASSWORD}@db:3306/${DB_NAME_MDR}?sslcert=/tls/ca.crt&sslaccept=strict
   MAIN_API_URL: http://web:3000
-  EXPRESS_API_URL: http://express:3002/
-  PYTHON_API_URL: http://python:3001/
+  EXPRESS_API_URL: https://express:3002/
+  PYTHON_API_URL: https://python:3001/
   SEARXNG_URL: http://searxng:8080
   MAIN_URL: https://${DEMC_DOMAIN}/
+  # Internal TLS (docker/tls/gen-internal-certs.sh): DB connections and calls to
+  # express / python are encrypted and checked against this private CA.
+  DATABASE_SSL_CA: /tls/ca.crt
+  NODE_EXTRA_CA_CERTS: /tls/ca.crt
   NODE_ENV: production
   TZ: Asia/Jakarta
 
@@ -37,10 +41,13 @@ services:
       MARIADB_PASSWORD: ${DB_PASSWORD}
       MDR_DATABASE: ${DB_NAME_MDR}
       TZ: Asia/Jakarta
-    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci", "--ssl-ca=/etc/db-tls/ca.crt", "--ssl-cert=/etc/db-tls/db.crt", "--ssl-key=/etc/db-tls/db.key", "--require-secure-transport=ON"]
     volumes:
+      - ./docker/tls/certs/ca.crt:/etc/db-tls/ca.crt:ro
+      - ./docker/tls/certs/db.crt:/etc/db-tls/db.crt:ro
+      - ./docker/tls/certs/db.key:/etc/db-tls/db.key:ro
       - db-data:/var/lib/mysql
-      - /home/web-app/demc/demc-development/docker/mariadb-init:/docker-entrypoint-initdb.d:ro
+      - ./docker/mariadb-init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 10s
@@ -50,6 +57,8 @@ services:
 
   init:
     image: demc-app:latest
+    volumes:
+      - ./docker/tls/certs/ca.crt:/tls/ca.crt:ro
     pull_policy: never
     env_file: .env
     environment: *app-env
@@ -61,6 +70,8 @@ services:
 
   web:
     image: demc-app:latest
+    volumes:
+      - ./docker/tls/certs/ca.crt:/tls/ca.crt:ro
     pull_policy: never
     restart: unless-stopped
     env_file: .env
@@ -88,10 +99,17 @@ services:
 
   express:
     image: demc-app:latest
+    volumes:
+      - ./docker/tls/certs/ca.crt:/tls/ca.crt:ro
+      - ./docker/tls/certs/express.crt:/tls/express.crt:ro
+      - ./docker/tls/certs/express.key:/tls/express.key:ro
     pull_policy: never
     restart: unless-stopped
     env_file: .env
-    environment: *app-env
+    environment:
+      <<: *app-env
+      INTERNAL_TLS_CERT: /tls/express.crt
+      INTERNAL_TLS_KEY: /tls/express.key
     command: ["npx", "tsx", "./demc-express/main.ts"]
     depends_on:
       init:
@@ -101,9 +119,14 @@ services:
 
   python:
     image: demc-python:latest
+    volumes:
+      - ./docker/tls/certs/python.crt:/tls/python.crt:ro
+      - ./docker/tls/certs/python.key:/tls/python.key:ro
     pull_policy: never
     restart: unless-stopped
     environment:
+      INTERNAL_TLS_CERT: /tls/python.crt
+      INTERNAL_TLS_KEY: /tls/python.key
       AUTH_KEY: ${AUTH_KEY}
       HOST: 0.0.0.0
       TZ: Asia/Jakarta
@@ -117,7 +140,7 @@ services:
       SEARXNG_BASE_URL: http://searxng:8080/
       TZ: Asia/Jakarta
     volumes:
-      - /home/web-app/demc/demc-development/docker/searxng:/etc/searxng
+      - ./docker/searxng:/etc/searxng
     expose:
       - 8080
 
@@ -127,14 +150,16 @@ services:
   # with the demo.view permission get. init-demo rebuilds the sample data.
   init-demo:
     image: demc-app:latest
+    volumes:
+      - ./docker/tls/certs/ca.crt:/tls/ca.crt:ro
     pull_policy: never
     env_file: .env
     environment:
       <<: *app-env
       DATABASE_NAME: demc_demo
-      DATABASE_URL: mysql://${DB_USER}:${DB_PASSWORD}@db:3306/demc_demo
+      DATABASE_URL: mysql://${DB_USER}:${DB_PASSWORD}@db:3306/demc_demo?sslcert=/tls/ca.crt&sslaccept=strict
       DATABASE_NAME_MDR: demc_demo_mdr
-      DATABASE_URL_MDR: mysql://${DB_USER}:${DB_PASSWORD}@db:3306/demc_demo_mdr
+      DATABASE_URL_MDR: mysql://${DB_USER}:${DB_PASSWORD}@db:3306/demc_demo_mdr?sslcert=/tls/ca.crt&sslaccept=strict
       MAIN_DATABASE_NAME: ${DB_NAME}
       DEMO_MODE: "true"
     command: ["sh", "docker/init-demo.sh"]
@@ -144,15 +169,17 @@ services:
     restart: "no"
   web-demo:
     image: demc-app:latest
+    volumes:
+      - ./docker/tls/certs/ca.crt:/tls/ca.crt:ro
     pull_policy: never
     restart: unless-stopped
     env_file: .env
     environment:
       <<: *app-env
       DATABASE_NAME: demc_demo
-      DATABASE_URL: mysql://${DB_USER}:${DB_PASSWORD}@db:3306/demc_demo
+      DATABASE_URL: mysql://${DB_USER}:${DB_PASSWORD}@db:3306/demc_demo?sslcert=/tls/ca.crt&sslaccept=strict
       DATABASE_NAME_MDR: demc_demo_mdr
-      DATABASE_URL_MDR: mysql://${DB_USER}:${DB_PASSWORD}@db:3306/demc_demo_mdr
+      DATABASE_URL_MDR: mysql://${DB_USER}:${DB_PASSWORD}@db:3306/demc_demo_mdr?sslcert=/tls/ca.crt&sslaccept=strict
       MAIN_DATABASE_NAME: ${DB_NAME}
       MAIN_API_URL: http://web-demo:3000
       EXPRESS_API_URL: http://express-disabled-in-demo:3002/

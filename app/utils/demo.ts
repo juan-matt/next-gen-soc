@@ -1,3 +1,4 @@
+import { dbSsl } from '@/utils/db-tls';
 import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 import { PrismaClient } from '../../prisma/client/client';
 import prisma from '@/utils/prisma';
@@ -21,6 +22,7 @@ const clientFor = (database: string): PrismaClient => {
   if (!client) {
     client = new PrismaClient({
       adapter: new PrismaMariaDb({
+        ssl: dbSsl(),
         host: process.env.DATABASE_HOST!,
         port: parseInt(process.env.DATABASE_PORT!),
         user: process.env.DATABASE_USER!,

@@ -540,7 +540,6 @@ export default function UseCaseDetectionPage(): ReactElement {
               isLoading ||
               isValidating ||
               isAction ||
-              activeUseCases.length === 0 ||
               selectedCustomerId === 'all'
             }
             handleAction={handleNavigateSyncGSO}

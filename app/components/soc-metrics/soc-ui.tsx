@@ -9,6 +9,12 @@ export type { ISocMetrics };
 export type Stage = 'detect' | 'acknowledge' | 'notify' | 'contain' | 'remediate' | 'close';
 export const PRIORITY_LIST = ['P1', 'P2', 'P3', 'P4'] as const;
 
+// Severity name of each priority (same mapping as normalizePriority in utils/soc-metrics.ts).
+export const PRIORITY_NAME: Record<string, string> = { P1: 'Critical', P2: 'High', P3: 'Medium', P4: 'Low' };
+// "P1 (Critical)". Pass t to translate the name.
+export const priorityLabel = (p: string, t: (text: string) => string = (x) => x): string =>
+  PRIORITY_NAME[p] ? `${p} (${t(PRIORITY_NAME[p])})` : p;
+
 export const PRIORITY_COLORS: Record<string, string> = {
   P1: '#e5484d',
   P2: '#f5a524',
@@ -32,7 +38,7 @@ export const STAGE_COLORS: Record<string, string> = {
 
 export const SOURCE_LABEL: Record<string, string> = {
   jira: 'Jira',
-  secops: 'Google SecOps',
+  secops: 'Google SecOps cases (SOAR / MCP)',
   ticket: 'Ticket checking',
   api: 'AgenticSOC API'
 };
@@ -49,6 +55,7 @@ export const fmtPct = (value: number | null | undefined, digits = 1): string =>
   value === null || value === undefined ? '-' : `${value.toFixed(digits).replace(/\.0$/, '')}%`;
 
 export function PriorityBadge(props: { priority: string | null | undefined }): ReactElement {
+  const { t } = useI18n();
   const p = props.priority ?? 'none';
   const color = PRIORITY_COLORS[p] ?? PRIORITY_COLORS.none;
   return (
@@ -57,7 +64,7 @@ export function PriorityBadge(props: { priority: string | null | undefined }): R
       className="inline-flex min-w-[30px] items-center justify-center rounded px-1.5 text-xs font-bold"
       sx={{ color, border: 1, borderColor: color, bgcolor: `${color}1a`, lineHeight: '20px' }}
     >
-      {p === 'none' ? '-' : p}
+      {p === 'none' ? '-' : priorityLabel(p, t)}
     </Box>
   );
 }

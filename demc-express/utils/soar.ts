@@ -1,5 +1,64 @@
 import { ISOARCase, ISOARInstance, ISOARIntegration } from '%/interfaces/core';
-import axios from 'axios';
+import { decrypt } from '%/utils/encryption';
+import prisma from '%/utils/prisma';
+
+// SOAR instances for Ticket Checking: the active ones in Manage > SOAR
+// Connections (AppKey stored encrypted), plus SOAR_INSTANCES from the env.
+// Returns the https origin of each instance.
+const soarOrigin = (value: string): string | null => {
+  const raw = value.trim().replace(/\/+$/, '');
+  if (/^https:\/\//i.test(raw)) {
+    try {
+      return new URL(raw).origin;
+    } catch {
+      return null;
+    }
+  }
+  return /^[a-z0-9][a-z0-9-]{0,62}$/i.test(raw) ? `https://${raw.toLowerCase()}.siemplify-soar.com` : null;
+};
+
+export const getTicketSoarInstances = async (): Promise<{ name: string; origin: string; key: string }[]> => {
+  const out: { name: string; origin: string; key: string }[] = [];
+  try {
+    const rows = await prisma.soarInstances.findMany({ where: { isActive: true } });
+    for (const row of rows) {
+      const origin = soarOrigin(row.url);
+      let key = '';
+      try {
+        key = decrypt(row.appKey);
+      } catch {
+        key = '';
+      }
+      if (origin && key) out.push({ name: row.name, origin, key });
+      else console.error(`[SOAR] Skipped SOAR connection '${row.name}' - URL or AppKey could not be read.`);
+    }
+  } catch (error) {
+    console.error('[SOAR] Could not read SOAR connections -', error);
+  }
+  let fromEnv: ISOARInstance[] = [];
+  try {
+    fromEnv = JSON.parse(process.env.SOAR_INSTANCES ?? '[]');
+  } catch {
+    fromEnv = [];
+  }
+  for (const { name, url, key } of fromEnv) {
+    const origin = soarOrigin(url);
+    if (origin && key && !out.some((i) => i.origin === origin)) out.push({ name, origin, key });
+  }
+  return out;
+};
+import axiosBase from 'axios';
+
+// Google SecOps SOAR is read-only for AgenticSOC: only GET and the case search
+// (POST .../search/CaseSearchEverything, which changes nothing) are allowed.
+export const soarAxios = axiosBase.create();
+const axios = soarAxios;
+axios.interceptors.request.use((config) => {
+  const method = (config.method ?? 'get').toLowerCase();
+  const url = config.url ?? '';
+  if (method === 'get' || /\/api\/external\/v1\/search\/CaseSearchEverything$/.test(url.split('?')[0])) return config;
+  throw new Error(`Google SecOps SOAR is read-only for AgenticSOC: blocked ${method.toUpperCase()} ${url.split('?')[0]}.`);
+});
 
 interface ReleaseNote {
   version: string;
@@ -43,7 +102,7 @@ const getReleaseNotes = async (
       return releaseVersion?.changelogItems ?? [];
     });
   } catch (error) {
-    if (axios.isAxiosError(error)) {
+    if (axiosBase.isAxiosError(error)) {
       console.error(
         `[SOAR] Get Release Notes - Axios error - '${error.response?.status}': ${JSON.stringify(error.response?.data)}`
       );
@@ -185,14 +244,13 @@ export const getSOARCasesWithTags = async (
   soarEnvironment?: string
 ): Promise<ISOARCase[]> => {
   try {
-    const instances: ISOARInstance[] = JSON.parse(
-      process.env.SOAR_INSTANCES ?? '[]'
-    );
+    const instances = await getTicketSoarInstances();
 
     const pCases = await Promise.allSettled(
-      instances.map(async ({ name, url, key }: ISOARInstance) => {
+      instances.map(async ({ name, origin, key }) => {
+        // Case search: a read, nothing is changed in SOAR.
         const { data } = await axios.post(
-          `https://${url}.siemplify-soar.com/api/external/v1/search/CaseSearchEverything`,
+          `${origin}/api/external/v1/search/CaseSearchEverything`,
           {
             startTime: startTime.toISOString(),
             endTime: endTime.toISOString(),

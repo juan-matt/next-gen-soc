@@ -3,18 +3,22 @@ import { getTriageSettings } from '@/utils/integrations';
 import { generateJson, LlmError, requireLlm } from '@/utils/llm';
 import { MISP_THREAT_LEVEL } from '@/utils/misp';
 import prisma from '@/utils/prisma';
+import { getClientCase, getSoarTarget } from '@/utils/soar-api';
 import {
   callSecops,
   findList,
-  getSecopsTarget,
+  getSecopsTargetVia,
   ISecopsTarget,
   IUdmEventSummary,
   pick,
   runUdmSearchRange,
+  SecopsViaChoice,
   summarizeEvent,
   truncateJson
 } from '@/utils/secops-mcp';
+import { IIocCheckResult, runIocCheck } from '@/utils/ioc-check';
 import { parseJsonObject } from '@/utils/threat-intel';
+import { alertTypeOf, DEFAULT_ENTITY_ORDER, EntityOrderKey, EntityOrderMode, IocCheckMode } from '@/utils/triage-order';
 import { ITriageOutput, TRIAGE_OUTPUT_SCHEMA } from '@/utils/triage-prompt';
 import 'server-only';
 
@@ -52,6 +56,7 @@ export interface ITriageInput {
   caseData: AnyRecord | null; // CASE_DATA already built by the SOAR action, used as is
   additionalContext: string; // Gemini case summary, detection details, UDM results...
   threatIntel: string; // lookups done in the playbook (VirusTotal...), as text or JSON
+  secopsVia?: SecopsViaChoice; // SecOps page only: MCP, Chronicle API (GET) or auto; playbook triage uses MCP
 }
 
 export interface ITriageEntity {
@@ -84,6 +89,21 @@ export interface ITriageReputation {
   misp?: IIocEnrichment['misp'];
   abuseipdb?: IIocEnrichment['abuseipdb'];
   demcIntel: { articleId: string; title: string }[];
+  iocCheck?: ITriageIocCheck; // IOC check (Other > IOC Check) of external IPs, domains and URLs
+}
+
+// Compact result of the IOC check run by the triage.
+export interface ITriageIocCheck {
+  mode: IocCheckMode;
+  verdict: string; // malicious | suspicious | clean | unknown
+  score: number; // 0-100
+  hits: number; // sources with a record
+  run: number; // sources checked
+  summary: string;
+  sources: { name: string; verdict: string; summary: string }[]; // sources that hold a record
+  tags: string[];
+  mitre: string[];
+  error?: string;
 }
 
 export interface ITriageEvidence {
@@ -96,6 +116,8 @@ export interface ITriageEvidence {
   notes: string[];
   caseData?: unknown; // exactly what was sent to the AI after the instructions
   promptChars?: number;
+  entityOrder?: { mode: EntityOrderMode; alertType: string | null; order: EntityOrderKey[] };
+  iocCheckMode?: IocCheckMode;
 }
 
 // ===================== Input =====================
@@ -332,34 +354,27 @@ export const extractEntities = (data: unknown): Map<string, { type: EntityType; 
   return found;
 };
 
-const TYPE_RANK: Record<EntityType, number> = {
-  sha256: 0,
-  sha1: 1,
-  md5: 2,
-  url: 3,
-  domain: 4,
-  ip: 5,
-  email: 6,
-  user: 7,
-  hostname: 8
-};
+// Rank of an entity in an order list (Playbook settings); internal IPs have their own place.
+const orderKey = (e: { type: EntityType; value: string }): EntityOrderKey =>
+  e.type === 'ip' && !isPublicIp(e.value) ? 'ip_internal' : e.type;
 
-// Playbook entities first, then the rest by type and by how often they appear.
+// Playbook entities first, then the rest by the given order and by how often they appear.
 export const pickEntities = (
   given: { type: EntityType; value: string }[],
   found: Map<string, { type: EntityType; value: string; count: number }>,
-  max: number
+  max: number,
+  order: EntityOrderKey[] = DEFAULT_ENTITY_ORDER
 ): ITriageEntity[] => {
   const out: ITriageEntity[] = given.map((e) => ({ ...e, from: 'playbook' as const }));
   const seen = new Set(out.map((e) => indicatorKey(e.type, e.value)));
+  const rank = (e: { type: EntityType; value: string }): number => {
+    const i = order.indexOf(orderKey(e));
+    return i < 0 ? order.length : i;
+  };
   const rest = [...found.entries()]
     .filter(([key]) => !seen.has(key))
     .map(([, e]) => e)
-    .sort((a, b) => {
-      const ra = TYPE_RANK[a.type] + (a.type === 'ip' && !isPublicIp(a.value) ? 4 : 0);
-      const rb = TYPE_RANK[b.type] + (b.type === 'ip' && !isPublicIp(b.value) ? 4 : 0);
-      return ra - rb || b.count - a.count;
-    });
+    .sort((a, b) => rank(a) - rank(b) || b.count - a.count);
   for (const e of rest) out.push({ type: e.type, value: e.value, from: 'secops' });
   return out.slice(0, Math.max(max, given.length));
 };
@@ -507,6 +522,7 @@ const pLimit = async <T, R>(items: T[], limit: number, fn: (item: T) => Promise<
 const MAX_ACTIVITIES = 10;
 const MAX_EVENTS_PER_ACTIVITY = 10;
 const MAX_EVENT_CHARS = 4000;
+const MAX_IOC_CHECKS = 15; // IOC checks (Other > IOC Check) per triage
 const MAX_CASE_DATA_CHARS = 60_000;
 const MAX_CONTEXT_CHARS = 20_000;
 const MAX_DEMC_CONTEXT_CHARS = 15_000;
@@ -596,6 +612,7 @@ interface IAlertLike {
   end: number | null;
   entities: string[];
   events: Record<string, unknown>[];
+  siemAlertId?: string | null; // the SIEM alert behind a SOAR alert
 }
 
 interface IActivity {
@@ -715,11 +732,48 @@ const buildActivities = (alerts: IAlertLike[]): IActivity[] => {
 
 const rec = (value: unknown): AnyRecord => (value && typeof value === 'object' && !Array.isArray(value) ? (value as AnyRecord) : {});
 
-// SOAR alert as JSON: { identifier, name, additional_properties, entities[], security_events[] } (any case).
+// SOAR alert as JSON, in either form:
+// - SDK / playbook: { identifier, name, additional_properties, entities[], security_events[] };
+// - external API GetCaseFullDetails: { identifier, name, additionalProperties, entityCards[], securityEventCards[] }.
+const soarEntities = (alert: AnyRecord): unknown[] =>
+  Array.isArray(alert.entities) ? alert.entities : Array.isArray(alert.entityCards) ? alert.entityCards : [];
+
+const cardIds = (value: unknown): string | undefined => {
+  const ids = (Array.isArray(value) ? value : []).map((v) => str(rec(v).identifier, 300)).filter((v): v is string => !!v);
+  return ids.length ? ids.join(', ') : undefined;
+};
+
+// Event card of GetCaseFullDetails: headline fields first, then the event's fields (name -> value).
+const fromEventCard = (card: AnyRecord): Record<string, unknown> => {
+  const out: Record<string, unknown> = {};
+  const put = (key: string, value: unknown): void => {
+    if (value === undefined || value === null || value === '' || key in out) return;
+    out[key] = typeof value === 'object' ? JSON.stringify(value).slice(0, MAX_VALUE_CHARS) : value;
+  };
+  put('event_name', card.eventName);
+  put('product', card.product);
+  put('time', card.time);
+  put('event_id', card.eventId);
+  put('sources', cardIds(card.sources));
+  put('destinations', cardIds(card.destinations));
+  put('artifacts', cardIds(card.artificats ?? card.artifacts)); // "artificats" is SOAR's spelling
+  put('port', rec(card.port).value ?? (typeof card.port === 'object' ? undefined : card.port));
+  put('outcome', rec(card.outcome).value ?? (typeof card.outcome === 'object' ? undefined : card.outcome));
+  for (const group of Array.isArray(card.fields) ? card.fields : []) {
+    for (const item of Array.isArray(rec(group).items) ? (rec(group).items as unknown[]) : []) {
+      const field = rec(item);
+      const key = str(field.originalName ?? field.name, 200);
+      const value = field.value;
+      if (key && !skipKey(key) && typeof value !== 'object') put(key, value);
+    }
+  }
+  return out;
+};
+
 const fromSoarAlert = (raw: unknown): IAlertLike => {
   const alert = rec(raw);
   const props = rec(alert.additional_properties ?? alert.additionalProperties);
-  const entities = (Array.isArray(alert.entities) ? alert.entities : [])
+  const entities = soarEntities(alert)
     .map((e) => {
       const entity = rec(e);
       const identifier = str(entity.identifier ?? entity.Identifier, 300);
@@ -727,22 +781,24 @@ const fromSoarAlert = (raw: unknown): IAlertLike => {
       return identifier && !isNoiseEntity(identifier, type) ? identifier : null;
     })
     .filter((e): e is string => !!e);
-  const events = (Array.isArray(alert.security_events) ? alert.security_events : Array.isArray(alert.securityEvents) ? alert.securityEvents : []).map(
-    (e) => {
-      const event = rec(e);
-      const props2 = rec(event.additional_properties ?? event.additionalProperties);
-      return Object.keys(props2).length ? props2 : event;
-    }
-  );
+  const sdkEvents = Array.isArray(alert.security_events) ? alert.security_events : Array.isArray(alert.securityEvents) ? alert.securityEvents : null;
+  const events = sdkEvents
+    ? sdkEvents.map((e) => {
+        const event = rec(e);
+        const props2 = rec(event.additional_properties ?? event.additionalProperties);
+        return Object.keys(props2).length ? props2 : event;
+      })
+    : (Array.isArray(alert.securityEventCards) ? alert.securityEventCards : []).map((e) => fromEventCard(rec(e)));
   return {
     id: str(alert.identifier ?? alert.id, 200),
-    name: str(props.AlertName ?? alert.name ?? alert.AlertName, 300) ?? 'unknown',
-    description: String(props.Description ?? alert.description ?? ''),
-    product: str(props.DeviceProduct ?? alert.device_product, 200),
-    start: toMs(props.StartTime ?? alert.start_time),
-    end: toMs(props.EndTime ?? alert.end_time),
+    name: str(props.AlertName ?? props.alertName ?? alert.name ?? alert.AlertName, 300) ?? 'unknown',
+    description: String(props.Description ?? props.description ?? alert.description ?? ''),
+    product: str(props.DeviceProduct ?? props.deviceProduct ?? alert.device_product ?? alert.product, 200),
+    start: toMs(props.StartTime ?? props.startTime ?? alert.start_time ?? alert.startTimeUnixTimeInMs),
+    end: toMs(props.EndTime ?? props.endTime ?? alert.end_time),
     entities,
-    events
+    events,
+    siemAlertId: str(props.siemAlertId ?? props.SiemAlertId ?? alert.siemAlertId, 200)
   };
 };
 
@@ -848,7 +904,7 @@ const buildEntities = (soarAlerts: unknown[], given: ITriageInput['entities'], f
     out.push(entity);
   };
   for (const raw of soarAlerts) {
-    for (const e of Array.isArray(rec(raw).entities) ? (rec(raw).entities as unknown[]) : []) {
+    for (const e of soarEntities(rec(raw))) {
       const entity = rec(e);
       const identifier = str(entity.identifier ?? entity.Identifier, 300);
       const type = String(entity.entity_type ?? entity.entityType ?? entity.type ?? '');
@@ -998,6 +1054,23 @@ const tiLookupText = (
           : `- AgenticSOC Threat Intel | ${t.value}: not_found`
       );
     }
+  }
+
+  // AgenticSOC IOC check: downloaded feeds (and public services in deep mode), scored.
+  for (const t of targets) {
+    const check = repOf(t)?.iocCheck;
+    if (!check) continue;
+    if (check.error) {
+      lines.push(`- AgenticSOC IOC check | ${t.value}: not_available (${check.error.slice(0, 150)})`);
+      continue;
+    }
+    const sources = check.sources.map((s) => `${s.name} (${s.verdict}): ${s.summary}`).join('; ');
+    lines.push(
+      `- AgenticSOC IOC check (${check.mode}) | ${t.value}: ${check.hits ? 'FOUND' : 'not_found'} (source verdict ${check.verdict}, score ${check.score}/100, ${check.hits} of ${check.run} source(s) hold a record)` +
+        (sources ? `; sources: ${sources}` : '') +
+        (check.tags.length ? `; tags: ${check.tags.join(', ')}` : '') +
+        (check.mitre.length ? `; ATT&CK: ${check.mitre.join(', ')}` : '')
+    );
   }
 
   if (playbookTi.trim()) lines.push(`Lookups done by the playbook (as sent):\n${clip(playbookTi.trim(), 10_000)}`);
@@ -1365,40 +1438,56 @@ const runTriage = async (id: string): Promise<void> => {
   const settings = await getTriageSettings();
   const notes: string[] = [];
 
-  // 1. SecOps case and alerts (read-only).
+  // 1. SecOps case and alerts (read-only). The case comes from the SOAR API
+  // (GET only) when the client is mapped in Manage > SOAR Connections, else
+  // from the SecOps MCP connection, which is also used for SIEM alerts and
+  // UDM searches.
   let target: ISecopsTarget | null = null;
+  let mcpProblem: string | null = null;
   try {
-    target = await getSecopsTarget(row.customerId);
+    target = await getSecopsTargetVia(row.customerId, input.secopsVia ?? 'mcp');
   } catch (error) {
-    notes.push(
-      `Google SecOps was not searched: ${error instanceof Error ? error.message.replace(/\.+$/, '') : 'no SecOps MCP connection for this client'}. Only the data sent by the playbook was used.`
-    );
+    mcpProblem = error instanceof Error ? error.message.replace(/\.+$/, '') : 'no SecOps MCP connection for this client';
   }
+  const soar = await getSoarTarget(row.customerId).catch(() => null);
+  if (!target && !soar) notes.push(`Google SecOps was not searched: ${mcpProblem}. Only the data sent by the playbook was used.`);
+  else if (!target) notes.push(`The case was read from the SOAR API; SIEM alerts and related events were not searched in SecOps (${mcpProblem}).`);
   const fetched: string[] = [];
   let caseDetail: AnyRecord = {};
   let caseAlerts: AnyRecord[] = [];
   let comments: AnyRecord[] = [];
+  let soarAlerts: AnyRecord[] = [];
   const siemAlerts: { id: string; data: unknown }[] = [];
-  if (target) {
-    if (input.caseId) {
-      const [detail, alerts, caseComments] = await Promise.all([
-        callSecops(target, 'getCase', { caseId: input.caseId, expand: 'tasks,tags' }).catch((e: Error) => ({ error: e.message })),
-        callSecops(target, 'listCaseAlerts', { caseId: input.caseId }).catch((e: Error) => ({ error: e.message })),
-        callSecops(target, 'listCaseComments', { caseId: input.caseId }).catch(() => [])
-      ]);
-      if (typeof rec(detail).error === 'string') notes.push(`Could not read case ${input.caseId} from SecOps: ${rec(detail).error}`);
-      else {
-        caseDetail = rec(detail);
-        fetched.push(`case ${input.caseId}`);
-      }
-      if (typeof rec(alerts).error === 'string') notes.push(`Could not read the alerts of case ${input.caseId}: ${rec(alerts).error}`);
-      else {
-        caseAlerts = (Array.isArray(alerts) ? alerts : findList(alerts, ['caseAlerts', 'alerts'])).slice(0, 50) as AnyRecord[];
-        fetched.push(`${caseAlerts.length} case alert(s)`);
-      }
-      comments = findList(caseComments, ['caseComments', 'comments']).slice(0, 30);
+  if (input.caseId && (target || soar)) {
+    try {
+      const found = await getClientCase(row.customerId, input.caseId, input.secopsVia ?? 'mcp');
+      const where = found.via === 'soar' ? 'the SOAR API' : 'SecOps';
+      caseDetail = found.detail;
+      fetched.push(`case ${input.caseId} (${where})`);
+      caseAlerts = found.alerts.slice(0, 50);
+      if (found.notes.length && !caseAlerts.length) notes.push(`Could not read the alerts of case ${input.caseId}: ${found.notes.join(' ')}`);
+      else fetched.push(`${caseAlerts.length} case alert(s)`);
+      comments = found.comments.slice(0, 30);
+      soarAlerts = found.fullAlerts.slice(0, 50);
+      if (soarAlerts.length) fetched.push(`${soarAlerts.length} SOAR alert(s) with events`);
+    } catch (error) {
+      notes.push(`Could not read case ${input.caseId}: ${error instanceof Error ? error.message : 'error'}`);
     }
-    for (const alertId of input.alertIds.slice(0, 5)) {
+  }
+  // The SIEM alerts behind the SOAR alerts (siemAlertId), when the playbook gave no alert IDs:
+  // their detections hold the full UDM events, and their entities drive the pivots.
+  const siemIds = input.alertIds.length
+    ? input.alertIds
+    : [
+        ...new Set(
+          [
+            ...soarAlerts.map((a) => fromSoarAlert(a).siemAlertId),
+            ...caseAlerts.map((a) => str(a.siemAlertId ?? rec(a.additionalProperties).siemAlertId, 200))
+          ].filter((v): v is string => !!v)
+        )
+      ];
+  if (target) {
+    for (const alertId of siemIds.slice(0, 5)) {
       try {
         siemAlerts.push({ id: alertId, data: await callSecops(target, 'getAlert', { alertId, includeDetections: true }) });
         fetched.push(`alert ${alertId}`);
@@ -1412,6 +1501,8 @@ const runTriage = async (id: string): Promise<void> => {
   // SecOps alerts add their UDM events; case alerts give the alert list of the case.
   const alertLikes: IAlertLike[] = [];
   for (const raw of input.alerts) alertLikes.push(fromSoarAlert(raw));
+  // No alerts from the playbook: use the SOAR case alerts with their events.
+  if (!alertLikes.length) for (const raw of soarAlerts) alertLikes.push(fromSoarAlert(raw));
   const siemLikes = [
     ...siemAlerts.map((a) => fromSiemAlert(a.data, a.id)),
     ...(input.alert ? [fromSiemAlert(input.alert, input.alertIds[0] ?? null)] : [])
@@ -1427,7 +1518,9 @@ const runTriage = async (id: string): Promise<void> => {
     alertLikes.push(...fromCase);
   } else {
     for (const siem of siemLikes) {
-      const same = alertLikes.find((a) => a.name.toLowerCase() === siem.name.toLowerCase());
+      const same =
+        alertLikes.find((a) => !!a.siemAlertId && a.siemAlertId === siem.id) ??
+        alertLikes.find((a) => !a.siemAlertId && a.name.toLowerCase() === siem.name.toLowerCase());
       if (same) same.events.push(...siem.events);
       else alertLikes.push(siem);
     }
@@ -1485,9 +1578,17 @@ const runTriage = async (id: string): Promise<void> => {
 
   // 4. Entities: what the playbook sent, SOAR alert entities, and values in the events.
   const scanned = extractEntities({ events: alertLikes.flatMap((a) => a.events), case: caseDetail, caseAlerts, siem: siemAlerts.map((s) => s.data), alert: input.alert });
-  for (const raw of input.alerts) for (const [k, v] of extractEntities(rec(raw).entities ?? [])) scanned.set(k, v);
-  const pivotEntities = pickEntities(input.entities, scanned, settings.maxEntities);
-  const allFound = pickEntities([], scanned, 40).filter((e) => !input.entities.some((g) => g.type === e.type && g.value === e.value));
+  for (const raw of [...input.alerts, ...soarAlerts]) for (const [k, v] of extractEntities(soarEntities(rec(raw)))) scanned.set(k, v);
+  // Order: the custom order of Playbook settings, or the order of the alert type (by-alert) when one matches.
+  const alertType =
+    settings.entityOrderMode === 'by-alert'
+      ? alertTypeOf(
+          [triggerName, title, ...alertLikes.flatMap((a) => [a.name, a.description, a.product])].filter(Boolean).join(' \n ')
+        )
+      : null;
+  const entityOrder = alertType?.order ?? settings.entityOrder;
+  const pivotEntities = pickEntities(input.entities, scanned, settings.maxEntities, entityOrder);
+  const allFound = pickEntities([], scanned, 40, entityOrder).filter((e) => !input.entities.some((g) => g.type === e.type && g.value === e.value));
 
   // 5. Other events of each entity around the alert.
   const pivots = target && pivotEntities.length ? await pLimit(pivotEntities, 3, (e) => runPivot(target!, e, start, end)) : [];
@@ -1523,6 +1624,45 @@ const runTriage = async (id: string): Promise<void> => {
   });
   if (enriched?.errors.length) notes.push(...enriched.errors);
 
+  // IOC check (Other > IOC Check) of external IPs, domains and URLs: downloaded feeds and
+  // AgenticSOC threat intel (quick), plus public services in deep mode. MISP and AbuseIPDB
+  // ran above, so the IOC check skips them.
+  const iocTargets = tiTargets.filter((e) => (e.type === 'ip' && isPublicIp(e.value)) || e.type === 'domain' || e.type === 'url').slice(0, MAX_IOC_CHECKS);
+  if (iocTargets.length) {
+    const checks = await pLimit(iocTargets, 3, async (e) => {
+      try {
+        return { e, result: await runIocCheck(e.value, settings.iocCheckMode, { skip: ['misp', 'abuseipdb'] }) };
+      } catch (error) {
+        return { e, error: error instanceof Error ? error.message : 'IOC check failed' };
+      }
+    });
+    for (const check of checks) {
+      const rep = reputation.find((r) => r.type === check.e.type && r.value === check.e.value);
+      if (!rep) continue;
+      if ('error' in check && check.error) {
+        rep.iocCheck = { mode: settings.iocCheckMode, verdict: 'unknown', score: 0, hits: 0, run: 0, summary: '', sources: [], tags: [], mitre: [], error: check.error };
+        continue;
+      }
+      const r = (check as { result: IIocCheckResult }).result;
+      rep.iocCheck = {
+        mode: r.mode,
+        verdict: r.verdict,
+        score: r.score,
+        hits: r.hits,
+        run: r.run,
+        summary: r.summary.slice(0, 400),
+        sources: r.modules
+          .filter((m) => m.verdict === 'malicious' || m.verdict === 'suspicious')
+          .slice(0, 8)
+          .map((m) => ({ name: m.name, verdict: m.verdict, summary: m.summary.slice(0, 200) })),
+        tags: r.tags.slice(0, 8),
+        mitre: r.mitre.slice(0, 4).map((t) => `${t.id} ${t.name}`)
+      };
+    }
+    const failed = checks.filter((c) => 'error' in c && c.error).length;
+    if (failed) notes.push(`IOC check failed for ${failed} of ${checks.length} indicator(s).`);
+  }
+
   // 7. CASE_DATA. A CASE_DATA built by the SOAR action is used as it is; AgenticSOC adds what it found.
   const window = { start: start.toISOString(), end: end.toISOString(), hours: settings.windowHours };
   const playbook = input.caseData;
@@ -1547,7 +1687,7 @@ const runTriage = async (id: string): Promise<void> => {
     entities:
       playbook && Array.isArray(playbook.entities) && playbook.entities.length
         ? playbook.entities
-        : buildEntities(input.alerts, input.entities, allFound),
+        : buildEntities([...input.alerts, ...soarAlerts], input.entities, allFound),
     data_inventory: playbook?.data_inventory ?? buildInventory(activities, []),
     threat_intel_lookup: tiText,
     additional_context: contextParts.join('\n\n')
@@ -1565,7 +1705,9 @@ const runTriage = async (id: string): Promise<void> => {
     reputation,
     notes,
     caseData,
-    promptChars: prompt.length
+    promptChars: prompt.length,
+    entityOrder: { mode: settings.entityOrderMode, alertType: alertType?.name ?? null, order: entityOrder },
+    iocCheckMode: settings.iocCheckMode
   };
   await prisma.tiSecopsAnalyses.update({ where: { id }, data: { evidence: JSON.stringify(evidence), stage: 'analysing' } });
 
@@ -1643,7 +1785,7 @@ export const triageForApi = (
     caseId: input?.caseId ?? (row.kind === 'case' ? row.externalId : null),
     alertIds: input?.alertIds ?? (row.kind === 'alert' ? [row.externalId] : []),
     title: row.title,
-    status: row.status, // running | done | failed
+    status: row.status, // waiting (Manual mode) | running | done | failed
     stage: row.stage,
     verdict: a?.verdict ?? null, // escalate | investigate | close
     truePositiveLikelihood: a?.true_positive_likelihood ?? null,

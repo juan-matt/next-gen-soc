@@ -7,6 +7,7 @@ import CustomTable from '@/components/custom/CustomTable';
 import CustomTableDate from '@/components/custom/CustomTableDate';
 import useSession from '@/contexts/ContextSession';
 import useMDRCustomer from '@/hooks/useMDRCustomer';
+import { useTiData } from '@/hooks/useThreatIntel';
 import { ICustomer, ICustomerSite } from '@/interfaces/mdr';
 import { convertDateTime } from '@/utils/datetime';
 import {
@@ -31,6 +32,10 @@ export default function MDRCustomerPage(): ReactElement {
   const router = useRouter();
   const { hasPermission } = useSession();
   const canManage = hasPermission('mdr-customer.manage');
+  // Console and AgenticSOC client each MDR customer resolves to.
+  const { data: links } = useTiData<{ links: Record<string, { console: string | null; clientName: string | null }> }>(
+    '/api/mdr/customer/regions'
+  );
 
   const {
     customers = [],
@@ -143,6 +148,38 @@ export default function MDRCustomerPage(): ReactElement {
       },
       {
         type: 'string',
+        field: 'console',
+        headerName: 'SentinelOne console',
+        minWidth: 190,
+        sortable: false,
+        valueGetter: (_value: never, row: ICustomer): string => links?.links[row.id ?? '']?.console ?? '',
+        renderCell: (params: GridRenderCellParams<ICustomer, string>): ReactElement =>
+          params.value ? (
+            <Chip label={params.value} size="small" color="success" variant="outlined" />
+          ) : (
+            <Tooltip title="No console with this region code in Admin > Integrations > EDR / MDR">
+              <Chip label="No console" size="small" color="warning" variant="outlined" />
+            </Tooltip>
+          )
+      },
+      {
+        type: 'string',
+        field: 'client',
+        headerName: 'AgenticSOC client',
+        minWidth: 190,
+        sortable: false,
+        valueGetter: (_value: never, row: ICustomer): string => links?.links[row.id ?? '']?.clientName ?? '',
+        renderCell: (params: GridRenderCellParams<ICustomer, string>): ReactElement =>
+          params.value ? (
+            <span>{params.value}</span>
+          ) : (
+            <Tooltip title="No client in Manage > Clients has this code or name: MDR pages show it under the MDR name only">
+              <Chip label="Not matched" size="small" variant="outlined" />
+            </Tooltip>
+          )
+      },
+      {
+        type: 'string',
         field: 'accountId',
         headerName: 'Account ID',
         minWidth: 200
@@ -224,7 +261,7 @@ export default function MDRCustomerPage(): ReactElement {
         }
       }
     ],
-    [canManage, router, handleToggleArchive]
+    [canManage, router, handleToggleArchive, links]
   );
 
   return (

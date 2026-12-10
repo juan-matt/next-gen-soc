@@ -12,14 +12,14 @@ export const schemaCustomer = Joi.object({
     'string.empty': 'Customer name cannot be empty.',
     'string.max': 'Customer name must be at most 50 characters long.'
   }),
-  region: Joi.string().valid('APSE', 'APNE').required().messages({
+  region: Joi.string().max(5).pattern(/^[A-Za-z0-9]+$/).required().messages({
     'any.required': 'Customer region is required.',
     'string.empty': 'Customer region cannot be empty.',
-    'any.only': 'Customer region must be either "APSE" or "APNE".'
+    'string.max': 'Customer region must be at most 5 characters long.',
+    'string.pattern.base': 'Customer region is the region code of a SentinelOne console (letters and digits).'
   }),
-  accountId: Joi.string().length(19).pattern(/^\d+$/).required().messages({
-    'any.required': 'Customer account ID is required.',
-    'string.empty': 'Customer account ID cannot be empty.',
+  // Reference only (SentinelOne account of the customer): scoping uses the site IDs.
+  accountId: Joi.string().allow('').length(19).pattern(/^\d+$/).optional().messages({
     'string.length': 'Customer account ID must be exactly 19 characters long.',
     'string.pattern.base': 'Customer account ID must contain numbers only.'
   }),

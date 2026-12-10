@@ -16,13 +16,14 @@ const FEATURE = {
   secopsPage: 'SecOps Cases & Alerts page',
   udmPage: 'SecOps page: UDM search',
   translate: 'SecOps page: natural language to UDM',
-  socSync: 'SOC Metrics sync (no AI)'
+  socSync: 'SOC Metrics sync (no AI)',
+  logHealth: 'Log Health: data quality and filtering analysis (aggregate searches)'
 };
 
 const SECOPS_OP_INFO: Record<SecopsOp, { description: string; usedBy: string[] }> = {
   udmSearch: {
     description: "Run a UDM search on the client's SecOps events.",
-    usedBy: [FEATURE.chat, FEATURE.triage, FEATURE.huntRun, FEATURE.udmPage]
+    usedBy: [FEATURE.chat, FEATURE.triage, FEATURE.huntRun, FEATURE.udmPage, FEATURE.logHealth]
   },
   translateUdm: {
     description: 'Turn a question in plain language into a UDM query (the AI provider does it when the server has no such tool).',
@@ -74,6 +75,15 @@ export const AI_AGENTS: {
     where: 'Threat Intel > Hunting',
     path: '/demc/threat-intel/hunting',
     tools: ['secops:udmSearch'],
+    access: 'Read'
+  },
+  {
+    name: 'Log Health assessment',
+    description: 'Runs aggregate UDM searches (counts per log type, delay, parsing, field fill, event mix) in the client SecOps, through its SecOps MCP connection or else its Chronicle API key (GET only), scores each log type and proposes collector filtering. The AI only gets those aggregates, never raw events, and writes a short assessment.',
+    mode: 'Pipeline',
+    where: 'Log Health > Log Data Quality',
+    path: '/demc/log-health/quality',
+    tools: ['secops:udmSearch (or Chronicle API udmSearch, GET)', 'Cloud Monitoring (bytes, read-only)'],
     access: 'Read'
   },
   {

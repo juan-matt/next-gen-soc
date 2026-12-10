@@ -1,14 +1,16 @@
 import { generateJson, requireLlm } from '@/utils/llm';
 import prisma from '@/utils/prisma';
+import { getClientCase } from '@/utils/soar-api';
 import {
   callSecops,
   connectedCustomerIds,
-  findList,
   getSecopsTarget,
+  getSecopsTargetVia,
   IUdmSearchResult,
   pick,
   runUdmSearch,
   SecopsError,
+  SecopsViaChoice,
   truncateJson
 } from '@/utils/secops-mcp';
 import { getClients, parseJsonArray, parseJsonObject } from '@/utils/threat-intel';
@@ -172,26 +174,25 @@ ${sample.raw.slice(0, 5).join('\n')}`
 export const fetchSecopsItem = async (
   customerId: string,
   kind: 'case' | 'alert',
-  externalId: string
+  externalId: string,
+  choice: SecopsViaChoice = 'mcp'
 ): Promise<{ title: string; data: Record<string, unknown> }> => {
-  const target = await getSecopsTarget(customerId);
   if (kind === 'case') {
-    const [detail, alerts, comments] = await Promise.all([
-      callSecops(target, 'getCase', { caseId: externalId, expand: 'tasks,tags' }),
-      callSecops(target, 'listCaseAlerts', { caseId: externalId }).catch((error) => ({
-        error: error instanceof Error ? error.message : 'unavailable'
-      })),
-      callSecops(target, 'listCaseComments', { caseId: externalId }).catch(() => [])
-    ]);
+    // SOAR API when the client is mapped in Manage > SOAR Connections, else the SecOps MCP connection.
+    const found = await getClientCase(customerId, externalId, choice);
     return {
-      title: pick(detail, ['displayName', 'title', 'name']) ?? `Case ${externalId}`,
+      title: pick(found.detail, ['displayName', 'title', 'name']) ?? `Case ${externalId}`,
       data: {
-        case: detail,
-        alerts: Array.isArray(alerts) ? alerts : findList(alerts, ['caseAlerts', 'alerts']),
-        comments: findList(comments, ['caseComments', 'comments'])
+        source: found.via,
+        case: found.detail,
+        alerts: found.alerts.length || !found.notes.length ? found.alerts : { error: found.notes.join(' ') },
+        comments: found.comments,
+        ...(found.fullAlerts.length && { events: found.fullAlerts })
       }
     };
   }
+  // MCP server or Chronicle API (GET legacy:legacyGetAlert), as chosen.
+  const target = await getSecopsTargetVia(customerId, choice);
   const alert = await callSecops(target, 'getAlert', { alertId: externalId, includeDetections: true });
   return {
     title:
@@ -202,7 +203,7 @@ export const fetchSecopsItem = async (
         'ruleName',
         'displayName'
       ]) ?? `Alert ${externalId}`,
-    data: { alert }
+    data: { source: target.via ?? 'mcp', alert }
   };
 };
 
@@ -212,7 +213,9 @@ export const startSecopsAnalysis = async (
   customerId: string,
   kind: 'case' | 'alert',
   externalId: string,
-  userId: string
+  userId: string | null,
+  choice: SecopsViaChoice = 'mcp',
+  opts: { source?: 'manual' | 'auto'; title?: string } = {}
 ): Promise<string> => {
   const llm = await requireLlm();
   const input: ITriageInput = {
@@ -228,17 +231,18 @@ export const startSecopsAnalysis = async (
     alerts: [],
     caseData: null,
     additionalContext: '',
-    threatIntel: ''
+    threatIntel: '',
+    secopsVia: choice
   };
   const row = await prisma.tiSecopsAnalyses.create({
     data: {
       customerId,
       kind,
       externalId,
-      title: `${kind === 'case' ? 'Case' : 'Alert'} ${externalId}`,
+      title: (opts.title ?? `${kind === 'case' ? 'Case' : 'Alert'} ${externalId}`).slice(0, 500),
       status: 'running',
       stage: 'queued',
-      source: 'manual',
+      source: opts.source ?? 'manual',
       input: JSON.stringify(input),
       provider: `${llm.name} (${llm.model})`,
       createdById: userId

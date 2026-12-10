@@ -1,7 +1,8 @@
 import { ApiError, apiHandler, bodyString } from '@/utils/api-handler';
 import prisma from '@/utils/prisma';
 import { serializeAnalysis, startSecopsAnalysis } from '@/utils/secops-jobs';
-import { getSecopsTarget } from '@/utils/secops-mcp';
+import { getSecopsTargetVia, parseVia } from '@/utils/secops-mcp';
+import { getSoarTarget } from '@/utils/soar-api';
 import { clientNameMap, failStaleJobs } from '@/utils/threat-intel';
 
 export default apiHandler({
@@ -21,8 +22,10 @@ export default apiHandler({
     const kind = body.kind === 'case' ? 'case' : body.kind === 'alert' ? 'alert' : null;
     const externalId = bodyString(body, 'externalId', 200);
     if (!kind || !externalId) throw new ApiError(400, 'Kind and ID are required.');
-    await getSecopsTarget(customerId);
-    const id = await startSecopsAnalysis(customerId, kind, externalId, session.id);
+    const via = parseVia(body.via);
+    // A case can be read from the SOAR API alone; otherwise SecOps access is needed.
+    if (kind === 'alert' || !(await getSoarTarget(customerId))) await getSecopsTargetVia(customerId, via);
+    const id = await startSecopsAnalysis(customerId, kind, externalId, session.id, via);
     res.status(202).json({ isSuccess: true, message: 'AI analysis started.', data: { id } });
   }
 });

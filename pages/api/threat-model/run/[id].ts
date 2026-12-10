@@ -9,7 +9,7 @@ export default apiHandler({
     const id = queryId(req);
     const row = await prisma.tiThreatModels.findFirst({ where: { id, deletedAt: null } });
     if (!row) throw new ApiError(404, 'Threat model not found.');
-    if (['queued', 'researching', 'drafting'].includes(row.status)) {
+    if (['queued', 'researching', 'profiling', 'drafting'].includes(row.status)) {
       throw new ApiError(409, 'This threat model is already running.');
     }
     await requireLlm();

@@ -173,6 +173,8 @@ function Message(props: { message: IChatMessageView }): ReactElement {
 export default function AiChatPanel(props: {
   chatId: string | null;
   onChatId: (id: string) => void;
+  // The chat no longer exists (deleted, or from the demo workspace): start a new one.
+  onMissing?: () => void;
   autoFocus?: boolean;
   initialQuestion?: string | null; // sent once, in a new chat
   onInitialSent?: () => void;
@@ -186,7 +188,13 @@ export default function AiChatPanel(props: {
   const bottom = useRef<HTMLDivElement | null>(null);
   const { data: chat, mutate } = useTiData<IChatView>(
     props.chatId ? `/api/ai-chat/${props.chatId}` : null,
-    (latest) => (latest?.messages.some((m) => m.status === 'running') ? 1500 : 0)
+    (latest) => (latest?.messages.some((m) => m.status === 'running') ? 1500 : 0),
+    {
+      onFail: (message): void => {
+        if (/not found/i.test(message) && props.onMissing) props.onMissing();
+        else setError(t(message));
+      }
+    }
   );
   const { data: tools } = useTiData<IChatTools>('/api/ai-chat/tools');
   const messages = props.chatId ? chat?.messages ?? [] : [];

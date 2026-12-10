@@ -32,6 +32,7 @@ import {
   TableCell,
   TableRow,
   TextRun,
+  TableLayoutType,
   WidthType
 } from 'docx';
 import path from 'node:path';
@@ -65,6 +66,10 @@ export const PROFILE_SCHEMA = obj({
     attributes: list({ attribute: str, detail: str, sources: strList }),
     traits: list({ title: str, description: str }),
     incidentNote: str
+  }),
+  insideOut: obj({
+    intro: str,
+    items: list({ finding: str, implication: str, sources: strList })
   }),
   crownJewels: obj({
     intro: str,
@@ -102,7 +107,8 @@ export const PROFILE_SCHEMA = obj({
       techniques: list({ id: str, logsToOnboard: str, suggestedRules: strList }),
       likelihood: HML,
       impact: HML,
-      rating: LEVEL
+      rating: LEVEL,
+      sources: strList
     })
   }),
   useCases: obj({
@@ -114,7 +120,8 @@ export const PROFILE_SCHEMA = obj({
       primaryLogSources: str,
       logsReceived: strList,
       logsToOnboard: str,
-      wave: { type: 'integer' }
+      wave: { type: 'integer' },
+      sources: strList
     })
   }),
   workshop: obj({ intro: str, questions: strList }),
@@ -135,7 +142,8 @@ ACCURACY
 - If the research may describe a different organisation with a similar name (wrong country, website or sector), do not use it.
 - When sources disagree, give both values and their sources. When nothing reliable was found, say so plainly instead of guessing.
 - Prefer recent information (last 18 months) and say when a fact is older.
-- In every "sources" array, give the TITLES of the sources you used, exactly as written in the top-level "sources" list. Leave the array empty when a point is your own professional assessment and not taken from a listed source.
+- In every "sources" array, give the TITLES of the sources you used, exactly as written in the top-level "sources" list (outside-in), or the inside-out evidence titles ("Inside-out: ...") when the point rests on the client's own data. Use both kinds when both support it. Leave the array empty when a point is your own professional assessment and not taken from a listed source.
+- OUTSIDE-IN AND INSIDE-OUT: build the profile from both views. Outside-in is what the world shows (web research, sector and regional threats, threat actors). Inside-out is what the client's own environment shows (asset inventory, SOC incidents, rule and log health, detection validation, the documents and notes they shared). Where the two agree, say so; where inside-out evidence contradicts an outside-in assumption, follow the evidence and say what it changed.
 
 SECTIONS
 
@@ -150,6 +158,10 @@ organisation (section 1)
 - attributes: 8-14 rows such as Business, Business segments, Footprint, Headquarters, Workforce, Revenue, Named customers, Ownership, Acquisitions, Live corporate event, Partnerships, IT organisation. detail is specific (names, numbers, years). Say when sources disagree and when nothing reliable was found.
 - traits: 3-5 "traits that shape the threat profile": title (short) and description (3-4 sentences: the trait, why it attracts or helps attackers, and what it means for the business).
 - incidentNote: 1-3 sentences on whether any public cyber incident, breach or leak-site listing involving the organisation, its subsidiaries or owners was found, and how far back the search looked. If none was found, say that this does not prove no incident happened.
+
+insideOut (inside-out findings, shown in the summary)
+- intro: 2-3 sentences on what internal evidence was available and what was missing (say plainly which areas had no data, e.g. "No detection validation test has been run yet").
+- items: 4-8 findings from the inside-out evidence only, most important first. finding is 1-2 sentences with the concrete fact (products, counts, which logs stopped, which techniques were missed in testing). implication is 1-2 sentences on what it means for the threat profile (a scenario that is more likely, a blind spot, a crown jewel to confirm). sources: the inside-out evidence titles used. If no internal evidence exists, return one item saying so, with empty sources.
 
 crownJewels (section 2)
 - intro: 2-3 sentences: what crown jewels are (the systems, data and processes the business cannot run or compete without), whether diagrams or architecture documents were provided (if not, every location is "To confirm with the client"), and that the list is ranked by harm to the business.
@@ -169,11 +181,11 @@ actors (section 5)
 
 scenarios (section 6)
 - intro: 2-3 sentences: what the scenarios are based on and what assumption the likelihood uses.
-- items: 6-10 with ids TS1, TS2 ... scenario is a short attack story of 3-5 sentences that a non-specialist can follow: who attacks, how they get in, what they do next, and how the business is hurt. crownJewels lists CJ ids (or e.g. "Finance"). techniques: 4-8 MITRE ATT&CK technique ids (Enterprise T#### or T####.###, ICS T0###) with logsToOnboard = the log source needed for that technique that the client does not send yet ("" if none or unknown). suggestedRules: 1-3 names of detection rules the SOC could add to catch that technique in this scenario. Each is a short, descriptive rule name a non-specialist can understand, naming the behaviour and where it is seen (e.g. "Many failed VPN logins followed by a successful login", "New administrator account created on a server", "Mass file renaming on a file server"). Names only: never write query code, rule logic or field names. likelihood and impact H/M/L, rating.
+- items: 6-10 with ids TS1, TS2 ... scenario is a short attack story of 3-5 sentences that a non-specialist can follow: who attacks, how they get in, what they do next, and how the business is hurt. crownJewels lists CJ ids (or e.g. "Finance"). techniques: 4-8 MITRE ATT&CK technique ids (Enterprise T#### or T####.###, ICS T0###) with logsToOnboard = the log source needed for that technique that the client does not send yet ("" if none or unknown). suggestedRules: 1-3 names of detection rules the SOC could add to catch that technique in this scenario. Each is a short, descriptive rule name a non-specialist can understand, naming the behaviour and where it is seen (e.g. "Many failed VPN logins followed by a successful login", "New administrator account created on a server", "Mass file renaming on a file server"). Names only: never write query code, rule logic or field names. likelihood and impact H/M/L, rating. sources: titles backing the scenario (outside-in and/or inside-out; e.g. the incidents that show it is happening).
 
 useCases (section 7, detection and monitoring priorities)
 - intro: 2-3 sentences: what a detection use case is (an alert rule the SOC runs to spot a specific attack step) and how they are ordered (scenarios covered, speed of cutting risk).
-- items: 12-20 with ids UC1, UC2 ... useCase says in plain words what is detected and why it matters (1-2 sentences, e.g. "Many failed VPN logins followed by a success from an unusual country: a sign of a guessed or stolen password"). scenarios (TS ids), primaryLogSources, logsReceived (ONLY exact log type names from the client's list below that feed it), logsToOnboard (what still has to be onboarded, "" if nothing), wave 1 (do first: edge, identity, endpoint), 2, or 3 (deeper application and OT).
+- items: 12-20 with ids UC1, UC2 ... useCase says in plain words what is detected and why it matters (1-2 sentences, e.g. "Many failed VPN logins followed by a success from an unusual country: a sign of a guessed or stolen password"). scenarios (TS ids), primaryLogSources, logsReceived (ONLY exact log type names from the client's list below that feed it), logsToOnboard (what still has to be onboarded, "" if nothing), wave 1 (do first: edge, identity, endpoint), 2, or 3 (deeper application and OT). sources: titles backing it (e.g. "Inside-out: detection validation" when testing showed the gap).
 
 workshop (section 8)
 - intro: 1-2 sentences on why the answers matter (they confirm or correct the assumptions in this profile).
@@ -434,6 +446,21 @@ const profileBlocks = (p: IThreatProfile): DocBlock[] => {
   }
   heading('Headline monitoring priorities', 3);
   p.summary.monitoringPriorities.forEach(bullet);
+  para(
+    p.evidence
+      ? 'This profile combines two views: outside-in (public research on the organisation, its sector, region and threat actors) and inside-out (the environment as our SOC sees it: assets, incidents, rule and log health, detection tests, and the documents shared with us). Each row names the sources it rests on.'
+      : 'This profile was drafted from outside-in research (public sources on the organisation, its sector, region and threat actors).',
+    { italics: true }
+  );
+  if (p.insideOut) {
+    heading('Inside-out findings', 3);
+    para(p.insideOut.intro);
+    table(
+      ['Finding', 'What it means for the threat profile', 'Evidence'],
+      p.insideOut.items.map((f) => [f.finding, f.implication, sourceText(f.sources)]),
+      [42, 40, 18]
+    );
+  }
 
   // 1. Organisation
   heading('1. Organisation profile');
@@ -503,7 +530,7 @@ const profileBlocks = (p: IThreatProfile): DocBlock[] => {
   heading('6. Priority threat scenarios');
   para(p.scenarios.intro);
   table(
-    ['ID', 'Scenario', 'Crown jewels hit', 'Key MITRE ATT&CK techniques', 'Likelihood', 'Impact', 'Rating'],
+    ['ID', 'Scenario', 'Crown jewels hit', 'Key MITRE ATT&CK techniques', 'Likelihood', 'Impact', 'Rating', 'Source'],
     p.scenarios.items.map((s) => [
       s.id,
       s.scenario,
@@ -511,9 +538,10 @@ const profileBlocks = (p: IThreatProfile): DocBlock[] => {
       s.techniques.map((t) => t.id).join(', '),
       s.likelihood,
       s.impact,
-      LEVEL_LABEL[s.rating]
+      LEVEL_LABEL[s.rating],
+      sourceText(s.sources ?? [])
     ]),
-    [6, 40, 12, 20, 7, 7, 8]
+    [5, 35, 10, 17, 6, 6, 7, 14]
   );
 
   // 6.1 Coverage
@@ -586,6 +614,11 @@ const profileBlocks = (p: IThreatProfile): DocBlock[] => {
   for (const s of p.sources) {
     blocks.push({ kind: 'bullet', parts: [{ text: `${s.title} (` }, { text: s.url, url: s.url }, { text: ')' }] });
   }
+  if (p.evidence) {
+    heading('Inside-out evidence', 3);
+    para(`From our SOC's records${p.evidence.customer ? ` for ${p.evidence.customer}` : ''} on ${formatProfileDate(p.evidence.gatheredAt)} (incidents: last ${p.evidence.periodDays} days). Counts only; no hostnames, addresses or incident details.`);
+    for (const a of p.evidence.areas) lead('bullet', `${a.source}: `, a.facts.join(' '));
+  }
   return blocks;
 };
 
@@ -622,9 +655,12 @@ const docxTable = (headers: string[], rows: string[][], widths: number[]): Table
       margins: { top: 60, bottom: 60, left: 80, right: 80 },
       children: [new Paragraph({ children: runs(text || '-', { bold: isHeader, size: 17 }) })]
     });
+  // Fixed layout: Word keeps these widths and wraps long rule names inside the
+  // cell instead of widening the column past the page margin.
   return new Table({
     width: { size: 9638, type: WidthType.DXA },
     columnWidths: pct,
+    layout: TableLayoutType.FIXED,
     rows: [
       new TableRow({ tableHeader: true, children: headers.map((h, i) => cell(h, i, true)) }),
       ...rows.map((row) => new TableRow({ children: row.map((value, i) => cell(value, i, false)) }))

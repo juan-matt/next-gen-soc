@@ -22,12 +22,7 @@ export default function CustomButtonLogin(props: CustomButtonLoginProps) {
           priority
         />
       }
-      className="from-particle-secondary to-particle-primary bg-gradient-to-tl"
-      sx={{
-        minHeight: 40,
-        color: 'white',
-        '&.Mui-disabled': { color: 'white' }
-      }}
+      sx={{ minHeight: 44 }}
       onClick={props.handleLogin}
     >
       <Box>Login with Microsoft</Box>

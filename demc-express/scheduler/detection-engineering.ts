@@ -193,6 +193,19 @@ export const runDeployPendingRules = (): void => {
   cron.schedule(
     '0 0 * * 4',
     async (): Promise<void> => {
+      // Switch in Use Case > Detection > Google SecOps Sync (integration_settings
+      // id "deploy-schedule"). Off unless someone turned it on.
+      const setting = await prisma.integrationSettings
+        .findUnique({ where: { id: 'deploy-schedule' } })
+        .catch(() => null);
+      let enabled = false;
+      try {
+        enabled = JSON.parse(setting?.config ?? '{}').enabled === true;
+      } catch {}
+      if (!enabled) {
+        console.log('[CRON] Weekly rule deployment is turned off. Skipped.');
+        return;
+      }
       console.log('[CRON] Starting pending rule deployment...');
       try {
         await deployPendingRules();

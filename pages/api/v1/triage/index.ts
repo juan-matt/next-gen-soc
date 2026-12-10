@@ -1,5 +1,6 @@
 import { parseTriageInput, queueTriage, triageForApi } from '@/utils/alert-triage';
 import { ApiError } from '@/utils/api-handler';
+import { getTriageAutoConfig } from '@/utils/integrations';
 import { requireLlm } from '@/utils/llm';
 import prisma from '@/utils/prisma';
 import { intParam, ok, originOf, publicApi } from '@/utils/public-api';
@@ -40,14 +41,15 @@ export default publicApi({
             customerId,
             kind,
             externalId,
-            source: 'playbook',
-            status: { in: ['running', 'done'] },
+            source: { in: ['playbook', 'auto'] }, // auto: already pulled by the automatic mode
+            status: { in: ['waiting', 'running', 'done'] },
             createdAt: { gte: new Date(Date.now() - REUSE_MS) }
           },
           orderBy: { createdAt: 'desc' },
           take: 10
         });
         const same = recent.find((r) => {
+          if (r.source === 'auto') return true;
           try {
             return ((JSON.parse(r.input ?? '{}').alertIds ?? []) as string[]).join(',') === alertKey;
           } catch {
@@ -62,6 +64,29 @@ export default publicApi({
           });
           return;
         }
+      }
+
+      // Manual mode (SecOps > Playbook > Run mode): the case / alert is saved and
+      // waits for an analyst to start the AI triage.
+      if ((await getTriageAutoConfig()).mode !== 'auto') {
+        const waiting = await prisma.tiSecopsAnalyses.create({
+          data: {
+            customerId,
+            kind,
+            externalId,
+            title: (input.alertName ?? `${kind === 'case' ? 'Case' : 'Alert'} ${externalId}`).slice(0, 500),
+            status: 'waiting',
+            source: 'playbook',
+            input: JSON.stringify(input),
+            apiKeyId: key.id
+          }
+        });
+        res.status(202).json({
+          isSuccess: true,
+          message: 'Saved. AgenticSOC is in Manual mode: an analyst starts the AI triage in SecOps > AI triage (status "waiting").',
+          data: { ...triageForApi(waiting, originOf(req)), reused: false }
+        });
+        return;
       }
 
       const llm = await requireLlm().catch(() => {

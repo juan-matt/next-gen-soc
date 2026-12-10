@@ -15,7 +15,7 @@ export default async function handler(
 
   try {
     if (req.method === 'GET') {
-      const { userEmail, method, path } = req.query;
+      const { userEmail, method, path, action } = req.query;
 
       const auditLogs = await prisma.auditLogs.findMany({
         select: {
@@ -25,6 +25,8 @@ export default async function handler(
           statusCode: true,
           ipAddress: true,
           userAgent: true,
+          action: true,
+          detail: true,
           createdAt: true,
           user: {
             select: {
@@ -36,6 +38,7 @@ export default async function handler(
         where: {
           ...(method && { method: String(method) }),
           ...(path && { path: { contains: String(path) } }),
+          ...(action && { action: { startsWith: String(action) } }),
           ...(userEmail && { user: { email: String(userEmail) } })
         },
         orderBy: { createdAt: 'desc' }

@@ -93,7 +93,7 @@ export default async function handler(
                 const filteredSubMenu: IMenu[] = menu.subMenu!.filter(
                   (subMenu: IMenu): boolean =>
                     allowedMenuIds.has(subMenu.id!) ||
-                    subMenu.name === 'AbuseIPDB'
+                    subMenu.name === 'IOC Check'
                 );
                 return filteredSubMenu.length > 0
                   ? { ...menu, subMenu: filteredSubMenu }

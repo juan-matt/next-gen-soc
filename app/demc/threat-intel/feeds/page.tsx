@@ -80,7 +80,7 @@ export default function ThreatFeedsPage(): ReactElement {
   const groupSources = sources.filter((s) => s.group === group);
   const countOf = (g: Group): number => sources.filter((s) => s.group === g).reduce((n, s) => n + s.itemCount, 0);
 
-  const investigate = (value: string): void => router.push(`/demc/other/abuseipdb?q=${encodeURIComponent(value)}`);
+  const investigate = (value: string): void => router.push(`/demc/other/ioc-check?q=${encodeURIComponent(value)}`);
   const sync = async (): Promise<void> => {
     await run('post', '/api/threat-feed/sync', {}, 'Starting the sync...');
     await mutate();
@@ -206,7 +206,7 @@ export default function ThreatFeedsPage(): ReactElement {
               {t('Global threat intelligence feeds')}
             </Box>
             <Box className="text-sm">
-              {t('Public lists AgenticSOC downloads on a schedule: exploited CVEs, botnet C2 servers, malicious IP addresses and phishing / malware URLs. Only downloads: nothing is sent to the feeds. The IP / URL check (Other > AbuseIPDB) looks values up here.')}
+              {t('Public lists AgenticSOC downloads on a schedule: exploited CVEs, botnet C2 servers, malicious IP addresses and phishing / malware URLs. Only downloads: nothing is sent to the feeds. The IP / URL check (Other > IOC Check) looks values up here.')}
             </Box>
           </Box>
           {canManage ? (

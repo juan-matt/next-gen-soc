@@ -43,8 +43,23 @@ export const createAxiosChronicle = async (
     );
   }
 
-  return axios.create({
+  const instance = axios.create({
     baseURL: `https://${chronicle.region}-chronicle.googleapis.com`,
     headers: { Authorization: `Bearer ${accessToken.token}` }
   });
+  // Google SecOps is read-only for AgenticSOC: the clients run production
+  // monitoring there. Only reads (GET), rule syntax checks (:verifyRuleText)
+  // and rule tests over past logs (legacyTestRuleStreaming) leave this server;
+  // none of them change anything. CHRONICLE_ALLOW_WRITES=true lifts the lock.
+  instance.interceptors.request.use((config) => {
+    const method = (config.method ?? 'get').toLowerCase();
+    const url = config.url ?? '';
+    if (method === 'get' || /(:verifyRuleText|\/legacy:legacyTestRuleStreaming)$/.test(url) || process.env.CHRONICLE_ALLOW_WRITES === 'true') {
+      return config;
+    }
+    throw new Error(
+      `Google SecOps is read-only for AgenticSOC: blocked ${method.toUpperCase()} ${url.split('?')[0]} for ${chronicle.name}.`
+    );
+  });
+  return instance;
 };

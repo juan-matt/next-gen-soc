@@ -7,9 +7,11 @@ import {
   mispAxios,
   normaliseMispUrl
 } from '@/utils/integrations';
-import { builtinSearchConfig, checkHttpUrl, getJiraConfig, getWebSearchConfig, jiraAxios, normaliseJiraUrl, WEB_SEARCH_PROVIDERS, WebSearchProvider } from '@/utils/integrations';
+import { builtinSearchConfig, checkHttpUrl,
+  checkSecureUrl, getJiraConfig, getWebSearchConfig, jiraAxios, normaliseJiraUrl, WEB_SEARCH_PROVIDERS, WebSearchProvider } from '@/utils/integrations';
 import { runSearch, SEARCH_PROVIDER_LABEL } from '@/utils/web-search';
 import axios from 'axios';
+import { apiBaseFor, checkRepository, cleanGithubBranch, getGithubSyncConfig, GithubKind, parseRepoUrl } from '@/utils/github-sync';
 import { encrypt } from '@/utils/encryption';
 import { emailInput } from '@/utils/mail/email-form';
 import { checkEmails, getEmailConfig, IStoredEmail, sendWith } from '@/utils/mail/email-settings';
@@ -19,6 +21,25 @@ import { checkEmails, getEmailConfig, IStoredEmail, sendWith } from '@/utils/mai
 export default apiHandler({
   POST: async (req, res) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
+    if (body.type === 'github-sync') {
+      const kind = String(body.kind ?? 'github') as GithubKind;
+      if (kind !== 'github' && kind !== 'ghe') throw new ApiError(400, 'Choose GitHub.com or GitHub Enterprise.');
+      const parsed = parseRepoUrl(bodyString(body, 'repoUrl', 500), kind);
+      const stored = await getGithubSyncConfig();
+      // The stored token is only sent to the stored repository.
+      const token = bodyString(body, 'apiKey', 2000) || (stored && stored.repoUrl === parsed.repoUrl && stored.kind === kind ? stored.token : '');
+      if (!token) throw new ApiError(400, 'Give the access token (a new repository needs the token again).');
+      const branch = cleanGithubBranch(bodyString(body, 'branch', 100));
+      const repo = await checkRepository({ apiBase: apiBaseFor(kind, parsed.host), token, owner: parsed.owner, repo: parsed.repo, branch });
+      const problems = [
+        !repo.isPrivate ? `the repository is ${repo.visibility}: GitHub Sync only writes to a private repository` : '',
+        !repo.canPush ? 'the token cannot push to it' : '',
+        !repo.branchExists ? `branch ${branch} does not exist` : ''
+      ].filter(Boolean);
+      if (problems.length) throw new ApiError(400, `Connected to ${repo.fullName}, but ${problems.join('; ')}.`);
+      res.status(200).json({ isSuccess: true, message: `Connected to ${repo.fullName} (private, branch ${branch}, push allowed).` });
+      return;
+    }
     if (body.type === 'jira') {
       const stored = await getJiraConfig();
       const url = normaliseJiraUrl(bodyString(body, 'url', 500) || stored?.url || '');
@@ -26,7 +47,7 @@ export default apiHandler({
       // The stored token is only sent to the stored Jira, never to a new URL.
       const apiKey = bodyString(body, 'apiKey', 2000) || (stored && stored.url === url ? stored.apiKey : '');
       if (!url || !username || !apiKey) throw new ApiError(400, 'Fill in the Jira URL, user and API token first (a new URL needs the token again).');
-      checkHttpUrl(url, 'Jira URL');
+      checkSecureUrl(url, 'Jira URL');
       try {
         const { data } = await jiraAxios({ url, username, apiKey }, 20_000).get('rest/api/2/myself');
         res.status(200).json({
@@ -123,7 +144,7 @@ export default apiHandler({
       // The stored key is only sent to the stored MISP, never to a new URL.
       const apiKey = bodyString(body, 'apiKey', 2000) || (stored && stored.url === url ? stored.apiKey : '');
       if (!url || !apiKey) throw new ApiError(400, 'Fill in the MISP URL and API key first (a new URL needs the key again).');
-      checkHttpUrl(url, 'MISP URL');
+      checkSecureUrl(url, 'MISP URL');
       const client = mispAxios({ url, apiKey, verifyTls: body.verifyTls !== false });
       try {
         const { data: version } = await client.get('servers/getVersion');

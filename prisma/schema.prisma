@@ -124,6 +124,8 @@ model AuditLogs {
   statusCode Int?    @map("status_code")
   ipAddress  String? @map("ip_address") @db.VarChar(45)
   userAgent  String? @map("user_agent") @db.Text
+  action     String? @db.VarChar(60) // security event, e.g. mcp.settings.changed (null = plain request log)
+  detail     String? @db.Text // JSON: what changed / which client, tool, scope (never secrets)
 
   userId String? @map("user_id") @db.Char(25)
   user   Users?  @relation("UserAuditLog", fields: [userId], references: [id])
@@ -132,6 +134,7 @@ model AuditLogs {
   updatedAt DateTime  @updatedAt @map("updated_at")
   deletedAt DateTime? @map("deleted_at")
 
+  @@index([action, createdAt])
   @@map("audit_logs")
 }
 
@@ -734,6 +737,14 @@ model TiThreatModels {
   compareLogs Boolean @default(false) @map("compare_logs")
   customerId  String? @map("customer_id") @db.Char(25) // client whose logs are compared
   files       String? @db.LongText // JSON {name,type,size,data(base64)}[]
+  // Versions: a refinement is a new row. rootId = the first version's id
+  // (null on the first version itself).
+  rootId      String? @map("root_id") @db.Char(25)
+  version     Int     @default(1)
+  refineMode  String? @map("refine_mode") @db.VarChar(10) // refine | full (null: first version / re-run)
+  refineNote  String? @map("refine_note") @db.Text // "what is new" for this version
+  newFiles    String? @map("new_files") @db.Text // JSON names of the files added in this version
+  demoPreset  String? @map("demo_preset") @db.VarChar(40) // demo workspace: sample run, no AI
 
   status     String    @default("queued") @db.VarChar(20) // queued | researching | drafting | done | failed
   result     String?   @db.LongText // JSON (see IThreatModelResult)
@@ -746,6 +757,7 @@ model TiThreatModels {
   updatedAt   DateTime  @updatedAt @map("updated_at")
   deletedAt   DateTime? @map("deleted_at")
 
+  @@index([rootId])
   @@map("ti_threat_models")
 }
 
@@ -803,6 +815,47 @@ model SecopsMcpConnections {
   updatedAt       DateTime @updatedAt @map("updated_at")
 
   @@map("secops_mcp_connections")
+}
+
+// Google SecOps SOAR (Siemplify) external API: one row per SOAR instance.
+// AgenticSOC only sends GET requests to it (app/utils/soar-api.ts).
+model SoarInstances {
+  id      String  @id @default(cuid()) @db.Char(25)
+  name    String  @db.VarChar(100)
+  url     String  @db.VarChar(300) // https://<name>.siemplify-soar.com (or the name alone)
+  appKey  String  @map("app_key") @db.Text // encrypted AppKey
+  isActive Boolean @default(true) @map("is_active")
+
+  lastTestedAt    DateTime? @map("last_tested_at")
+  lastTestSuccess Boolean?  @map("last_test_success")
+  lastTestMessage String?   @map("last_test_message") @db.Text
+  capabilities    String?   @db.Text // JSON: which read endpoints answered, environments seen
+
+  clients SoarClients[] @relation("SoarInstanceClients")
+
+  createdById     String?  @map("created_by_id") @db.Char(25)
+  lastUpdatedById String?  @map("last_updated_by_id") @db.Char(25)
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@map("soar_instances")
+}
+
+// Which SOAR instance and Environment(s) hold one client's cases.
+model SoarClients {
+  id           String        @id @default(cuid()) @db.Char(25)
+  customerId   String        @unique @map("customer_id") @db.Char(25)
+  instanceId   String        @map("instance_id") @db.Char(25)
+  instance     SoarInstances @relation("SoarInstanceClients", fields: [instanceId], references: [id])
+  environments String        @db.Text // JSON string[]: SOAR Environment names of this client
+  isActive     Boolean       @default(true) @map("is_active")
+
+  lastUpdatedById String?  @map("last_updated_by_id") @db.Char(25)
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@index([instanceId])
+  @@map("soar_clients")
 }
 
 // AI chat: one conversation per row, owned by one user.
@@ -869,6 +922,9 @@ model SocIncidents {
   containedAt    DateTime? @map("contained_at")
   remediatedAt   DateTime? @map("remediated_at")
   closedAt       DateTime? @map("closed_at")
+  // Jira Service Management SLA status per stage, as Jira measured it (JSON:
+  // { acknowledge|notify|remediate|close: { breached, done, elapsedMins, goalMins } }).
+  jiraSla        String?   @map("jira_sla") @db.Text
 
   apiKeyId String? @map("api_key_id") @db.Char(25)
 
@@ -891,7 +947,15 @@ model SocMetricSettings {
   jiraFields    String? @map("jira_fields") @db.Text // JSON field mapping
   secopsEnabled Boolean @default(false) @map("secops_enabled")
   ticketEnabled Boolean @default(true) @map("ticket_enabled")
+  // Log ingestion from SecOps ingestion metrics, read with each client's
+  // Chronicle service account key (Manage > Customer), not the MCP connection.
+  ingestionEnabled Boolean @default(false) @map("ingestion_enabled")
+  // Rule health (detections per rule) from SecOps, read with the same key.
+  rulesEnabled     Boolean @default(false) @map("rules_enabled")
   syncMinutes   Int     @default(60) @map("sync_minutes") // auto sync interval
+  // Unused: there is one SLA (the targets above) for every source. Kept so
+  // `db push` does not need to drop a column.
+  slaMode       String  @default("jira") @map("sla_mode") @db.VarChar(10)
 
   syncStatus  String?   @map("sync_status") @db.Text // JSON: per source { at, ok, message, count }
   syncRunning Boolean   @default(false) @map("sync_running")
@@ -901,6 +965,67 @@ model SocMetricSettings {
   updatedAt   DateTime @updatedAt @map("updated_at")
 
   @@map("soc_metric_settings")
+}
+
+// One client's SecOps ingestion per log type and WIB day (SOC Metrics > Log
+// ingestion). Filled by the SOC Metrics sync from the ingestion metrics.
+model SocLogIngestion {
+  id         String   @id @default(cuid()) @db.Char(25)
+  customerId String   @map("customer_id") @db.Char(25)
+  logType    String   @map("log_type") @db.VarChar(100)
+  day        String   @db.Char(10) // YYYY-MM-DD, WIB
+  logs       BigInt   @default(0) // received by the Ingestion API
+  events     BigInt   @default(0) // validated by the Normalizer
+  bytes      BigInt   @default(0)
+  failed     BigInt   @default(0) // failed parsing (logs) + failed validation (events)
+  drops      BigInt   @default(0)
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@unique([customerId, logType, day])
+  @@index([day])
+  @@map("soc_log_ingestion")
+}
+
+// SOC Metrics > Rule health: the client's SecOps rules (custom rules and the
+// curated rules SecOps lists), refreshed by the SOC Metrics sync. Read-only.
+model SocRuleCatalog {
+  id         String   @id @default(cuid()) @db.Char(25)
+  customerId String   @map("customer_id") @db.Char(25)
+  ruleId     String   @map("rule_id") @db.VarChar(100) // ru_… (custom) or ur_… (curated)
+  kind       String   @db.VarChar(10) // custom | curated
+  name       String   @db.VarChar(300)
+  ruleSet    String   @default("") @map("rule_set") @db.VarChar(200)
+  logTypes   String   @default("") @map("log_types") @db.VarChar(500) // comma separated
+  severity   String   @default("") @db.VarChar(30)
+  riskScore  Int?     @map("risk_score")
+  tactics    String   @default("") @db.VarChar(500) // comma separated ATT&CK tactic names
+  active     Boolean  @default(true) // live custom rule / curated rule in an enabled rule set
+  alerting   Boolean  @default(false)
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@unique([customerId, ruleId])
+  @@map("soc_rule_catalog")
+}
+
+// Detections per client, rule and WIB day (SOC Metrics > Rule health), from a
+// read-only SecOps dashboard query on rule detections.
+model SocRuleDetections {
+  id         String   @id @default(cuid()) @db.Char(25)
+  customerId String   @map("customer_id") @db.Char(25)
+  ruleId     String   @map("rule_id") @db.VarChar(100)
+  day        String   @db.Char(10) // YYYY-MM-DD, WIB
+  ruleName   String   @default("") @map("rule_name") @db.VarChar(300)
+  ruleSet    String   @default("") @map("rule_set") @db.VarChar(200)
+  severity   String   @default("") @db.VarChar(30)
+  riskScore  Int?     @map("risk_score")
+  logTypes   String   @default("") @map("log_types") @db.VarChar(500)
+  detections Int      @default(0)
+  alerts     Int      @default(0) // detections in the ALERTING state
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@unique([customerId, ruleId, day])
+  @@index([day])
+  @@map("soc_rule_detections")
 }
 
 // ===== AgenticSOC API (Admin > API Access) =====
@@ -1117,6 +1242,8 @@ model McpToolCalls {
   ok         Boolean
   ms         Int
   error      String?  @db.Text
+  ipAddress  String?  @map("ip_address") @db.VarChar(64)
+  args       String?  @db.Text // tool arguments, shortened (searches, filters; never secrets)
   createdAt  DateTime @default(now()) @map("created_at")
 
   @@index([createdAt])
@@ -1133,4 +1260,200 @@ model AuthLockouts {
   updatedAt   DateTime  @updatedAt @map("updated_at")
 
   @@map("auth_lockouts")
+}
+
+// Use Case > Detection Validation (BAS phase 1): an analyst runs Atomic Red
+// Team tests by hand on an approved host, then AgenticSOC reads the client's
+// SecOps alerts (read-only) to see whether the expected rules fired.
+model BasRuns {
+  id            String    @id @default(cuid()) @db.Char(25)
+  name          String    @db.VarChar(150)
+  customerId    String    @map("customer_id") @db.Char(25)
+  hostName      String?   @map("host_name") @db.VarChar(255)
+  platform      String    @db.VarChar(20) // windows | linux | macos
+  status        String    @default("planned") @db.VarChar(20) // planned | in_progress | completed
+  windowMinutes Int       @default(60) @map("window_minutes")
+  notes         String?   @db.Text
+  verifiedAt    DateTime? @map("verified_at")
+  verifyMessage String?   @map("verify_message") @db.Text
+
+  tests BasRunTests[] @relation("BasRunTests")
+
+  createdById String?   @map("created_by_id") @db.Char(25)
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  @@index([customerId])
+  @@map("bas_runs")
+}
+
+model BasRunTests {
+  id                String    @id @default(cuid()) @db.Char(25)
+  runId             String    @map("run_id") @db.Char(25)
+  run               BasRuns   @relation("BasRunTests", fields: [runId], references: [id])
+  sortOrder         Int       @default(0) @map("sort_order")
+  techniqueCode     String    @map("technique_code") @db.VarChar(12)
+  techniqueName     String    @map("technique_name") @db.VarChar(255)
+  tactic            String?   @db.VarChar(50)
+  atomicGuid        String    @map("atomic_guid") @db.VarChar(40)
+  atomicName        String    @map("atomic_name") @db.VarChar(255)
+  description       String?   @db.Text
+  executor          String    @db.VarChar(30)
+  elevationRequired Boolean   @default(false) @map("elevation_required")
+  command           String    @db.LongText
+  cleanupCommand    String?   @map("cleanup_command") @db.LongText
+  prereqs           String?   @db.LongText // JSON { description, check, get }[]
+  warnings          String?   @db.Text // JSON string[]
+  expectedRules     String    @default("[]") @map("expected_rules") @db.Text // JSON IExpectedRule[]
+  status            String    @default("pending") @db.VarChar(20) // pending | executed | skipped
+  executedAt        DateTime? @map("executed_at")
+  result            String    @default("not_tested") @db.VarChar(20) // not_tested | validated | detected_other | missed | gap
+  resultSource      String?   @map("result_source") @db.VarChar(10) // auto | manual
+  matchedAlerts     String?   @map("matched_alerts") @db.Text // JSON IMatchedAlert[]
+  latencySec        Int?      @map("latency_sec")
+  notes             String?   @db.Text
+  verifiedAt        DateTime? @map("verified_at")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  @@index([runId])
+  @@index([techniqueCode])
+  @@map("bas_run_tests")
+}
+
+// ===== Log Health (data quality + log filtering recommendations) =====
+// Read-only: everything comes from aggregate UDM searches (SecOps MCP) and
+// Cloud Monitoring ingestion metrics. Recommendations are never applied.
+
+// Expected UDM fields per log type (from Google's parser docs, a category
+// baseline, or edited by the team).
+model LogHealthProfiles {
+  id        String   @id @default(cuid()) @db.Char(25)
+  logType   String   @unique @map("log_type") @db.VarChar(100)
+  category  String   @db.VarChar(50)
+  source    String   @default("baseline") @db.VarChar(20) // google-doc | baseline | custom
+  docUrl    String?  @map("doc_url") @db.VarChar(500)
+  fields    String   @db.Text // JSON [{ path, required, note }]
+  notes     String?  @db.Text
+
+  lastUpdatedById String?  @map("last_updated_by_id") @db.Char(25)
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@map("log_health_profiles")
+}
+
+// Per-client settings.
+model LogHealthSettings {
+  id                String   @id @default(cuid()) @db.Char(25)
+  customerId        String   @unique @map("customer_id") @db.Char(25)
+  collector         String   @default("bindplane") @db.VarChar(20) // bindplane | cribl
+  retentionDays     Int      @default(365) @map("retention_days")
+  maxDelayMinutes   Int      @default(30) @map("max_delay_minutes")
+  periodDays        Int      @default(30) @map("period_days")
+  protectedLogTypes String?  @map("protected_log_types") @db.Text // JSON string[]: never recommend dropping
+
+  lastUpdatedById String?  @map("last_updated_by_id") @db.Char(25)
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@map("log_health_settings")
+}
+
+// One analysis of one client.
+model LogHealthRuns {
+  id           String    @id @default(cuid()) @db.Char(25)
+  customerId   String    @map("customer_id") @db.Char(25)
+  status       String    @default("running") @db.VarChar(20) // running | done | failed
+  periodDays   Int       @default(30) @map("period_days")
+  step         String?   @db.VarChar(200)
+  message      String?   @db.Text
+  warnings     String?   @db.Text // JSON string[]
+  hasBytes     Boolean   @default(false) @map("has_bytes")
+  summary      String?   @db.Text // JSON totals
+  aiSummary    String?   @map("ai_summary") @db.Text
+  finishedAt   DateTime? @map("finished_at")
+  // Source check of the filtering candidates (trusted sources, read by AI).
+  reviewStatus  String?   @map("review_status") @db.VarChar(20) // running | done | failed
+  reviewStep    String?   @map("review_step") @db.VarChar(200)
+  reviewMessage String?   @map("review_message") @db.Text
+  reviewedAt    DateTime? @map("reviewed_at")
+
+  results LogHealthResults[] @relation("LogHealthRunResults")
+  recs    LogFilterRecs[]    @relation("LogHealthRunRecs")
+
+  createdById String?   @map("created_by_id") @db.Char(25)
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  @@index([customerId])
+  @@map("log_health_runs")
+}
+
+// Data quality of one log type in one run.
+model LogHealthResults {
+  id            String        @id @default(cuid()) @db.Char(25)
+  runId         String        @map("run_id") @db.Char(25)
+  run           LogHealthRuns @relation("LogHealthRunResults", fields: [runId], references: [id])
+  logType       String        @map("log_type") @db.VarChar(100)
+  events        BigInt        @default(0)
+  bytes         BigInt?
+  daily         String?       @db.Text // JSON [{ day, events, bytes }]
+  lastEventAt   DateTime?     @map("last_event_at")
+  avgDelaySec   Int?          @map("avg_delay_sec")
+  maxDelaySec   Int?          @map("max_delay_sec")
+  lateEvents    BigInt?       @map("late_events")
+  genericEvents BigInt?       @map("generic_events")
+  fieldFill     String?       @map("field_fill") @db.Text // JSON [{ path, required, filled, rate }]
+  rulesUsing    String?       @map("rules_using") @db.Text // JSON [{ name, useCase }]
+  trend         String?       @db.VarChar(20) // stable | drop | spike | silent
+  score         Int           @default(0)
+  issues        String?       @db.Text // JSON [{ severity, text }]
+  ingestion     String?       @db.Text // JSON { logs, failed, drops } from SecOps ingestion metrics
+
+  @@index([runId])
+  @@map("log_health_results")
+}
+
+// One filtering recommendation (log type + event type + product event).
+model LogFilterRecs {
+  id               String        @id @default(cuid()) @db.Char(25)
+  runId            String        @map("run_id") @db.Char(25)
+  run              LogHealthRuns @relation("LogHealthRunRecs", fields: [runId], references: [id])
+  customerId       String        @map("customer_id") @db.Char(25)
+  logType          String        @map("log_type") @db.VarChar(100)
+  eventType        String?       @map("event_type") @db.VarChar(100)
+  productEventType String?       @map("product_event_type") @db.VarChar(255)
+  events           BigInt        @default(0)
+  share            Float         @default(0) // of the client's events
+  estBytes         BigInt?       @map("est_bytes")
+  savingBytes      BigInt?       @map("saving_bytes")
+  savingEvents     BigInt        @default(0) @map("saving_events")
+  label            String        @db.VarChar(20) // keep | candidate | protected
+  action           String        @db.VarChar(20) // keep | drop | sample | aggregate
+  reason           String        @db.Text
+  risk             String        @db.VarChar(10) // low | medium | high
+  usedBy           String?       @map("used_by") @db.Text // JSON [{ name, useCase }]
+  review           String?       @db.Text // JSON source check: { verdict, action, reason, sources, ... }
+  status           String        @default("proposed") @db.VarChar(20) // proposed | accepted | rejected
+  note             String?       @db.Text
+  rejectReason     String?       @map("reject_reason") @db.VarChar(40) // REJECT_REASONS key
+  decidedById      String?       @map("decided_by_id") @db.Char(25)
+  decidedAt        DateTime?     @map("decided_at")
+
+  @@index([runId])
+  @@index([customerId])
+  @@map("log_filter_recs")
+}
+
+// Log Health scoring thresholds and penalties (one row, id "default"): JSON over the defaults.
+model LogHealthScoring {
+  id              String   @id @default("default") @db.VarChar(20)
+  config          String   @db.Text
+  lastUpdatedById String?  @map("last_updated_by_id") @db.Char(25)
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@map("log_health_scoring")
 }

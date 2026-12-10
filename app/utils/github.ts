@@ -8,7 +8,8 @@ export const upsertFile = async (
   filePath: string,
   localContent: string,
   forceOverride: boolean,
-  skipRemaining: boolean
+  skipRemaining: boolean,
+  branch: string = 'main'
 ): Promise<ISyncGitHubConflict> => {
   const fullPath = `/repos/${organization}/${repository}/contents/${filePath}`;
   const localContentBase64 = Buffer.from(localContent, 'utf-8').toString(
@@ -18,7 +19,7 @@ export const upsertFile = async (
   let gheContent: string | undefined;
 
   const fetchResponse = await axiosGitHub.get(fullPath, {
-    params: { ref: 'main' },
+    params: { ref: branch },
     validateStatus: (status: number): boolean =>
       status === 200 || status === 404
   });
@@ -38,7 +39,7 @@ export const upsertFile = async (
     const body = {
       message: `sync: update ${filePath}`.toLowerCase(),
       content: localContentBase64,
-      branch: 'main',
+      branch,
       ...(existingSha ? { sha: existingSha } : {})
     };
     const updateResponse = await axiosGitHub.put(fullPath, body, {
@@ -47,7 +48,7 @@ export const upsertFile = async (
 
     if (updateResponse.status === 409) {
       const retryFetchResponse = await axiosGitHub.get(fullPath, {
-        params: { ref: 'main' },
+        params: { ref: branch },
         validateStatus: (): true => true
       });
       if (retryFetchResponse.status !== 200) {

@@ -1,4 +1,7 @@
 import '%/app-env';
+import https from 'node:https';
+import { readFileSync } from 'node:fs';
+import { installLogRedaction } from '@/utils/log-redact';
 import { handleAssetTestQuery } from '%/controllers/asset';
 // [SSO Microsoft Entra] disabled — login is handled by Next.js /api/auth/login.
 // Uncomment this import and the routeAuth block below to re-enable SSO.
@@ -22,6 +25,9 @@ import {
   runSyncTicketRecords
 } from '%/scheduler/ticket-checking';
 import express, { Router } from 'express';
+
+// Keep API keys and tokens out of the logs (HTTP client errors carry request headers).
+installLogRedaction();
 
 runCheckSOARIntegrationUpdate();
 runCheckSOARPowerUpUpdate();
@@ -54,4 +60,14 @@ const routeTicketChecking = Router();
 routeTicketChecking.post('/sync', handleSyncTicketRecords);
 app.use('/api/ticket-checking', routeTicketChecking);
 
-app.listen(3002);
+// TLS inside the Docker network when the service certificate is mounted
+// (docker/tls/gen-internal-certs.sh); callers trust the internal CA via
+// NODE_EXTRA_CA_CERTS. Without it: plain HTTP (local dev).
+if (process.env.INTERNAL_TLS_CERT && process.env.INTERNAL_TLS_KEY) {
+  https
+    .createServer({ cert: readFileSync(process.env.INTERNAL_TLS_CERT), key: readFileSync(process.env.INTERNAL_TLS_KEY), minVersion: 'TLSv1.2' }, app)
+    .listen(3002);
+  console.log('[express] Listening on 3002 (TLS).');
+} else {
+  app.listen(3002);
+}

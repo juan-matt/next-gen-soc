@@ -1,3 +1,4 @@
+import { insecureUrlReason } from '@/utils/secure-url';
 import {
   AI_PROVIDER_KEY_REQUIRED,
   AI_PROVIDER_TYPES,
@@ -42,6 +43,10 @@ export const parseAiProvider = (
   if (!model || model.length > 150) return 'Model is required (max 150 characters).';
   if (baseUrl && (!isHttpUrl(baseUrl) || baseUrl.length > 500)) {
     return 'Base URL must be a valid http(s) URL.';
+  }
+  if (baseUrl) {
+    const insecure = insecureUrlReason(baseUrl, 'Base URL');
+    if (insecure) return insecure;
   }
   if (AI_PROVIDER_URL_REQUIRED.includes(provider) && !baseUrl) {
     return 'Base URL is required for this provider.';
@@ -91,6 +96,10 @@ export const parseMcpConnector = (
 
   if (!name || name.length > 100) return 'Name is required (max 100 characters).';
   if (!isHttpUrl(url) || url.length > 500) return 'URL must be a valid http(s) URL.';
+  if (authType !== 'none') {
+    const insecure = insecureUrlReason(url, 'URL');
+    if (insecure) return insecure;
+  }
   if (!MCP_TRANSPORTS.includes(transport)) return 'Transport is not valid.';
   if (!MCP_AUTH_TYPES.includes(authType)) return 'Auth type is not valid.';
   if (authType === 'header') {

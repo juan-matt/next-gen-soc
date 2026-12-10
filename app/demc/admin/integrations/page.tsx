@@ -1,5 +1,7 @@
 'use client';
 
+import GithubSyncSection, { IGithubSyncView } from '@/components/admin/GithubSyncSection';
+import MdrIntegrationSection from '@/components/admin/MdrIntegrationSection';
 import { useTiAction, useTiData } from '@/hooks/useThreatIntel';
 import { T, useI18n } from '@/i18n';
 import { NavigateNext as NavigateNextIcon } from '@mui/icons-material';
@@ -13,6 +15,7 @@ interface IIntegrations {
   webSearch: { provider: SearchProvider; url: string; hasKey: boolean; builtinAvailable: boolean };
   abuseIpdb: { hasKey: boolean };
   abuseCh: { hasKey: boolean };
+  githubSync: IGithubSyncView;
   detectionsAi: { connected: boolean; connectedAt: string | null; connectedBy: string | null; lastError: string | null };
   misp: { url: string; hasKey: boolean; verifyTls: boolean; import: { enabled: boolean; days: number; tags: string[] } };
   email: {
@@ -749,6 +752,10 @@ export default function IntegrationsPage(): ReactElement {
           ) : null}
         </Box>
       </Section>
+
+      <GithubSyncSection data={data?.githubSync} onSaved={mutate} />
+
+      <MdrIntegrationSection />
 
       <Section
         title="detections.ai"

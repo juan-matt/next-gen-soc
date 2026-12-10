@@ -74,7 +74,7 @@ export default function AiChatFloating(): ReactElement | null {
       <Zoom in={!open}>
         <Tooltip title={t('Ask AgenticSOC AI (Ctrl+K)')} placement="left">
           <Fab
-            color="secondary"
+            color="primary"
             onClick={(): void => setOpen(true)}
             sx={{ position: 'fixed', right: 24, bottom: 24, zIndex: 1300 }}
           >
@@ -174,6 +174,7 @@ export default function AiChatFloating(): ReactElement | null {
                 choose(id);
                 void mutate();
               }}
+              onMissing={(): void => choose(null)}
             />
           </Box>
         </Paper>

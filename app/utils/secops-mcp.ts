@@ -21,7 +21,19 @@ export interface ISecopsTarget {
   region: string;
   credentials: Record<string, unknown>;
   cacheKey: string; // changes whenever the connection is edited
+  via?: SecopsVia; // 'api': Chronicle REST API (GET only) instead of the MCP server
 }
+
+// How AgenticSOC reaches a client's SecOps: the MCP server, or the Chronicle
+// REST API (GET only) with the client's service account key.
+export type SecopsVia = 'mcp' | 'api';
+export type SecopsViaChoice = SecopsVia | 'auto';
+export const SECOPS_VIA_LABEL: Record<SecopsVia, string> = {
+  mcp: 'SecOps MCP',
+  api: 'Chronicle API (GET)'
+};
+export const parseVia = (value: unknown): SecopsViaChoice =>
+  value === 'mcp' || value === 'api' ? value : 'auto';
 
 interface ITool {
   name: string;
@@ -76,6 +88,65 @@ export const getSecopsTarget = async (customerId: string): Promise<ISecopsTarget
     credentials,
     cacheKey: `${row.id}:${row.updatedAt.getTime()}`
   };
+};
+
+// Which ways a client can be reached, without opening them.
+export const secopsAccess = async (customerId: string): Promise<{ mcp: boolean; api: boolean }> => {
+  const [mcp, chronicle] = await Promise.all([
+    prisma.secopsMcpConnections.findUnique({ where: { customerId }, select: { isActive: true } }),
+    prisma.chronicles.findFirst({ where: { customerId, deletedAt: null }, select: { serviceAccount: true } })
+  ]);
+  // The API can use the key of Manage > Customer, or the key stored with the MCP connection.
+  return { mcp: !!mcp?.isActive, api: !!chronicle?.serviceAccount || !!mcp?.isActive };
+};
+
+// Target for the Chronicle REST API: the key in Manage > Customer first,
+// else the key of the client's MCP connection (same service account).
+const getSecopsApiTarget = async (customerId: string): Promise<ISecopsTarget> => {
+  const customer = await prisma.customers.findFirst({
+    select: { id: true, name: true },
+    where: { id: customerId, deletedAt: null }
+  });
+  if (!customer) throw new SecopsError('Client not found.');
+  const chronicle = await prisma.chronicles.findFirst({ where: { customerId, deletedAt: null } });
+  if (chronicle?.serviceAccount) {
+    if (!chronicle.gcpProjectNumber || !chronicle.gCustomerId || !chronicle.region) {
+      throw new SecopsError(
+        `The Chronicle settings of ${customer.name} are incomplete (project number, customer ID and region). Check Manage > Customer.`
+      );
+    }
+    let credentials: Record<string, unknown>;
+    try {
+      credentials = JSON.parse(decrypt(chronicle.serviceAccount));
+    } catch {
+      throw new SecopsError(`The Chronicle service account key of ${customer.name} could not be read. Check Manage > Customer.`);
+    }
+    return {
+      customerId: customer.id,
+      name: customer.name,
+      projectId: chronicle.gcpProjectNumber,
+      instanceId: chronicle.gCustomerId,
+      region: chronicle.region.toLowerCase(),
+      credentials,
+      cacheKey: `chronicle:${chronicle.id}:${chronicle.updatedAt.getTime()}`,
+      via: 'api'
+    };
+  }
+  try {
+    return { ...(await getSecopsTarget(customerId)), via: 'api' };
+  } catch {
+    throw new SecopsError(
+      `${customer.name} has no Chronicle service account key. Add it in Manage > Customer (Chronicle), or add a SecOps MCP connection.`
+    );
+  }
+};
+
+// Target by the chosen way. 'auto': the MCP connection when there is one, else the API.
+export const getSecopsTargetVia = async (customerId: string, choice: SecopsViaChoice = 'auto'): Promise<ISecopsTarget> => {
+  if (choice === 'mcp') return getSecopsTarget(customerId);
+  if (choice === 'api') return getSecopsApiTarget(customerId);
+  const access = await secopsAccess(customerId);
+  return access.mcp ? getSecopsTarget(customerId) : getSecopsApiTarget(customerId);
 };
 
 // Forget cached tokens and sessions after a connection changes.
@@ -394,11 +465,20 @@ export const callSecops = async (
   op: SecopsOp,
   values: Record<string, unknown>
 ): Promise<unknown> => {
+  if (target.via === 'api') {
+    const { callSecopsApi } = await import('@/utils/secops-api');
+    return callSecopsApi(target, op, values);
+  }
   const tool = await findTool(target, op);
   if (!tool) {
     throw new SecopsError(
       `The SecOps MCP server for ${target.name} has no tool for "${op}" (looked for ${SECOPS_OPS[op].join(', ')}).`
     );
+  }
+  // Read-only: only the read tools listed in SECOPS_OPS may ever be called.
+  const allowed: readonly string[] = Object.values(SECOPS_OPS).flat();
+  if (!allowed.includes(tool.name) || tool.annotations?.destructiveHint === true) {
+    throw new SecopsError(`Blocked: ${tool.name} is not a read-only SecOps tool.`);
   }
   const result = await rpc(target, 'tools/call', {
     name: tool.name,

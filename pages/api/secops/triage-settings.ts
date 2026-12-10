@@ -1,8 +1,9 @@
 import { apiHandler } from '@/utils/api-handler';
 import { getTriageSettings, saveTriageSettings } from '@/utils/integrations';
+import { cleanEntityOrder } from '@/utils/triage-order';
 import { DEFAULT_TRIAGE_INSTRUCTIONS } from '@/utils/triage-prompt';
 
-// Prompt and search window of the AI triage (playbook and manual).
+// Prompt, search window, entity order and IOC check mode of the AI triage (playbook and manual).
 export default apiHandler({
   GET: async (_req, res) => {
     res.status(200).json({
@@ -17,7 +18,10 @@ export default apiHandler({
       {
         instructions: typeof body.instructions === 'string' ? body.instructions : undefined,
         windowHours: body.windowHours !== undefined ? Number(body.windowHours) : undefined,
-        maxEntities: body.maxEntities !== undefined ? Number(body.maxEntities) : undefined
+        maxEntities: body.maxEntities !== undefined ? Number(body.maxEntities) : undefined,
+        entityOrderMode: body.entityOrderMode === 'by-alert' ? 'by-alert' : body.entityOrderMode === 'custom' ? 'custom' : undefined,
+        entityOrder: Array.isArray(body.entityOrder) ? cleanEntityOrder(body.entityOrder) : undefined,
+        iocCheckMode: body.iocCheckMode === 'deep' ? 'deep' : body.iocCheckMode === 'quick' ? 'quick' : undefined
       },
       session.id
     );

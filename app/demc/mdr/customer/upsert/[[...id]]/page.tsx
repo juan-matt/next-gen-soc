@@ -5,6 +5,7 @@ import CustomButton from '@/components/custom/CustomButton';
 import CustomSelect from '@/components/custom/CustomSelect';
 import CustomTextField from '@/components/custom/CustomTextField';
 import useMDRCustomer from '@/hooks/useMDRCustomer';
+import { useTiData } from '@/hooks/useThreatIntel';
 import { ICustomer, ICustomerSite } from '@/interfaces/mdr';
 import {
   Add as AddIcon,
@@ -23,6 +24,11 @@ import { ChangeEvent, ReactElement, useEffect, useState } from 'react';
 
 export default function MDRCustomerUpsertPage(): ReactElement {
   const router = useRouter();
+  // SentinelOne consoles of Admin > Integrations > EDR / MDR (one per region code).
+  const { data: links } = useTiData<{ consoles: { region: string; name: string; fromEnv: boolean }[] }>(
+    '/api/mdr/customer/regions'
+  );
+  const consoles = links?.consoles ?? [];
   const params = useParams<{ id: string[] }>();
 
   const {
@@ -181,7 +187,7 @@ export default function MDRCustomerUpsertPage(): ReactElement {
         <Box className="flex flex-col space-y-4 sm:flex-row sm:space-y-0 sm:space-x-3">
           <Box className="sm:w-3/4">
             <CustomTextField
-              label="Account ID"
+              label="Account ID (optional)"
               name="accountId"
               value={form.accountId!}
               isReadOnly={isLoading || isValidating}
@@ -190,18 +196,37 @@ export default function MDRCustomerUpsertPage(): ReactElement {
           </Box>
           <Box className="sm:w-1/4">
             <CustomSelect
-              label="Region"
+              label="SentinelOne console"
               name="region"
               value={form.region!}
               isLoading={isLoading}
               handleAction={handleChangeRegion}
-              items={['APNE', 'APSE'].map((region: string): ReactElement => (
-                <MenuItem key={region} value={region}>
-                  {region}
-                </MenuItem>
-              ))}
+              items={[
+                ...consoles.map(
+                  (c): ReactElement => (
+                    <MenuItem key={c.region} value={c.region}>
+                      {c.region} · {c.name}
+                    </MenuItem>
+                  )
+                ),
+                ...(form.region && !consoles.some((c) => c.region === (form.region ?? "").toUpperCase())
+                  ? [
+                      <MenuItem key={form.region} value={form.region}>
+                        {form.region} · no console
+                      </MenuItem>
+                    ]
+                  : [])
+              ]}
             />
           </Box>
+        </Box>
+        <Box className="text-xs" sx={{ color: 'text.secondary' }}>
+          {consoles.length
+            ? 'The console (API URL and token) is set in Admin > Integrations > EDR / MDR; here you only pick it. MDR Alerts, Agent Health and Coverage read the Site IDs below from that console, and link the customer to the AgenticSOC client with the same code or name (Manage > Clients).'
+            : 'No SentinelOne console yet: add one in Admin > Integrations > EDR / MDR first, then pick it here.'}
+          {form.region && consoles.length > 0 && !consoles.some((c) => c.region === (form.region ?? "").toUpperCase())
+            ? ` Region ${form.region} has no console: pick one of the list.`
+            : ''}
         </Box>
         <Box className="mt-4 flex items-center justify-between">
           <Box className="font-semibold">Sites</Box>

@@ -1,6 +1,8 @@
 'use client';
 
 import { labelCase } from '@/utils/label-case';
+import LogIngestionTab from '@/components/soc-metrics/LogIngestionTab';
+import RuleHealthTab from '@/components/soc-metrics/RuleHealthTab';
 import SocSettingsDialog from '@/components/soc-metrics/SocSettingsDialog';
 import {
   ACCENT,
@@ -17,6 +19,7 @@ import {
   Panel,
   PRIORITY_COLORS,
   PRIORITY_LIST,
+  priorityLabel,
   PriorityBadge,
   ScoreRing,
   SectionTitle,
@@ -91,18 +94,18 @@ const isoDay = (d: Dayjs): string => d.format('YYYY-MM-DD');
 const dayStart = (day: string): string => new Date(`${day}T00:00:00+07:00`).toISOString();
 const dayEnd = (day: string): string => new Date(new Date(`${day}T00:00:00+07:00`).getTime() + 86_400_000).toISOString();
 
-const STAGE_INFO: { stage: Stage; title: string; help: string; target?: 'acknowledge' | 'notify' | 'remediate' }[] = [
+const STAGE_INFO: { stage: Stage; title: string; help: string; target?: 'acknowledge' | 'notify' | 'remediate' | 'close' }[] = [
   { stage: 'detect', title: 'Mean time to detect', help: 'From the first malicious event to the alert.' },
-  { stage: 'acknowledge', title: 'Mean time to acknowledge', help: 'From the alert to an analyst taking it on.', target: 'acknowledge' },
+  { stage: 'acknowledge', title: 'Mean time to response', help: 'From the alert to the first response (Jira "Time to first response").', target: 'acknowledge' },
   { stage: 'notify', title: 'Mean time to notify', help: 'From the alert to the client being notified.', target: 'notify' },
   { stage: 'contain', title: 'Mean time to contain', help: 'From the alert to the threat being contained.' },
   { stage: 'remediate', title: 'Mean time to remediate', help: 'From the alert to remediation.', target: 'remediate' },
-  { stage: 'close', title: 'Mean time to close', help: 'From the alert to the incident being closed.' }
+  { stage: 'close', title: 'Mean time to close', help: 'From the alert to the incident being closed.', target: 'close' }
 ];
 
 const STAGE_SHORT: Record<Stage, string> = {
   detect: 'Detect',
-  acknowledge: 'Acknowledge',
+  acknowledge: 'Response',
   notify: 'Notify',
   contain: 'Contain',
   remediate: 'Remediate',
@@ -157,7 +160,7 @@ function SourceCard(props: { source: string; info: ISocMetrics['sources'][string
         sx={{ border: 1, borderColor: 'divider', bgcolor: 'background.paper' }}
       >
         <Box className="h-2.5 w-2.5 rounded-full" sx={{ bgcolor: state.color ?? 'action.disabled', boxShadow: state.color ? `0 0 0 3px ${state.color}33` : undefined }} />
-        <Box className="font-semibold">{t(SOURCE_LABEL[source])}</Box>
+        <Box className="font-semibold">{t(source === 'ingestion' ? 'Google SecOps (service account)' : source === 'rules' ? 'SecOps rule health' : SOURCE_LABEL[source])}</Box>
         <Box className="rounded-full px-1.5 text-xs font-bold" sx={{ bgcolor: 'action.hover' }}>
           {info.count}
         </Box>
@@ -172,7 +175,7 @@ function SourceCard(props: { source: string; info: ISocMetrics['sources'][string
 function useOverviewHelpers(data: ISocMetrics) {
   const { locale } = useI18n();
   const bucketLabel = (iso: string): string =>
-    new Date(iso).toLocaleDateString(locale, data.period.bucket === 'week' ? { day: 'numeric', month: 'short' } : { month: 'short', year: 'numeric' });
+    new Date(iso).toLocaleDateString(locale, data.period.bucket === 'month' ? { month: 'short', year: 'numeric' } : { day: 'numeric', month: 'short' });
   return {
     bucketLabel,
     labels: data.trend.map((b) => bucketLabel(b.start)),
@@ -197,6 +200,7 @@ interface IDashboardActions {
   setClient: (customerId: string) => void;
   openTab: (tab: number) => void;
   openSettings: (() => void) | null;
+  setBucket: (bucket: string) => void;
   exporting: boolean;
 }
 const DashboardActions = createContext<IDashboardActions>({
@@ -204,6 +208,7 @@ const DashboardActions = createContext<IDashboardActions>({
   setClient: () => undefined,
   openTab: () => undefined,
   openSettings: null,
+  setBucket: () => undefined,
   exporting: false
 });
 const useActions = (): IDashboardActions => useContext(DashboardActions);
@@ -282,7 +287,7 @@ const metricDefs = (data: ISocMetrics): IMetricDef[] => {
     {
       key: 'sla',
       label: 'SLA attainment',
-      help: 'Incidents whose acknowledge, notify and remediate times were all within the target of their priority.',
+      help: 'Incidents whose measured stages (response, notify, remediate, close) were all within the SLA target of their priority.',
       value: totals.sla.value,
       previous: data.previous.sla,
       series: data.trend.map((b) => b.sla),
@@ -303,7 +308,7 @@ const metricDefs = (data: ISocMetrics): IMetricDef[] => {
     },
     {
       key: 'acknowledge',
-      label: 'Mean time to acknowledge',
+      label: 'Mean time to response',
       help: 'From the alert to an analyst taking it on.',
       value: totals.stages.acknowledge.mean,
       previous: data.previous.stages.acknowledge.mean,
@@ -448,7 +453,7 @@ function KpiStrip(props: { data: ISocMetrics; selected: MetricKey; onSelect: (ke
                 className="rounded-md px-1.5 py-0.5 text-xs font-medium tabular-nums"
                 sx={{ color: PRIORITY_COLORS[p], bgcolor: `${PRIORITY_COLORS[p]}14` }}
               >
-                {p} {data.totals.openByPriority[p]}
+                {priorityLabel(p, t)} {data.totals.openByPriority[p]}
               </Box>
             ))}
             {!data.totals.openNow ? (
@@ -466,7 +471,7 @@ function KpiStrip(props: { data: ISocMetrics; selected: MetricKey; onSelect: (ke
 // ===== Main chart: the selected metric over time =====
 function MainChart(props: { data: ISocMetrics; metric: IMetricDef }): ReactElement {
   const { t } = useI18n();
-  const { drill, exporting } = useActions();
+  const { drill, setBucket, exporting } = useActions();
   const { data, metric } = props;
   const { labels, bucketLabel } = useOverviewHelpers(data);
   const bucketWord = data.period.bucket === 'week' ? t('Week of {date}') : '{date}';
@@ -499,12 +504,34 @@ function MainChart(props: { data: ISocMetrics; metric: IMetricDef }): ReactEleme
       title={metric.label}
       subtitle={
         <span>
-          {t(data.period.bucket === 'week' ? 'Per week' : 'Per month')}
+          {t(data.period.bucket === 'day' ? 'Per day' : data.period.bucket === 'week' ? 'Per week' : 'Per month')}
+          {data.period.bucketAsked === 'day' && data.period.bucket !== 'day' ? ` · ${t('per day needs a period of 92 days or less')}` : ''}
           {exporting ? '' : ` · ${t('click a column to see its incidents')}`}
         </span>
       }
       action={
-        <Box className="text-right text-2xl font-semibold tracking-[-.03em] tabular-nums">{metric.format(metric.value)}</Box>
+        <Box className="flex items-center gap-3">
+          {exporting ? null : (
+            <ToggleButtonGroup
+              size="small"
+              exclusive
+              value={data.period.bucket}
+              onChange={(_e, v: string | null): void => (v ? setBucket(v) : undefined)}
+              aria-label={t('Group by')}
+            >
+              <ToggleButton value="day" disabled={!data.period.dayAllowed} sx={{ textTransform: 'none', py: 0.25, px: 1.25 }}>
+                {t('Day')}
+              </ToggleButton>
+              <ToggleButton value="week" sx={{ textTransform: 'none', py: 0.25, px: 1.25 }}>
+                {t('Week')}
+              </ToggleButton>
+              <ToggleButton value="month" sx={{ textTransform: 'none', py: 0.25, px: 1.25 }}>
+                {t('Month')}
+              </ToggleButton>
+            </ToggleButtonGroup>
+          )}
+          <Box className="text-right text-2xl font-semibold tracking-[-.03em] tabular-nums">{metric.format(metric.value)}</Box>
+        </Box>
       }
     >
       {values.length ? (
@@ -518,7 +545,7 @@ function MainChart(props: { data: ISocMetrics; metric: IMetricDef }): ReactEleme
               yAxis={[{ tickNumber: 4 }]}
               series={[...PRIORITY_LIST, 'none'].map((p) => ({
                 data: data.trend.map((b) => b.byPriority[p] ?? 0),
-                label: p === 'none' ? t('No priority') : p,
+                label: p === 'none' ? t('No priority') : priorityLabel(p, t),
                 stack: 'p',
                 color: PRIORITY_COLORS[p]
               }))}
@@ -744,6 +771,53 @@ function Health(props: { data: ISocMetrics }): ReactElement {
   );
 }
 
+// ===== SLA per stage: Response, Notify, Remediate, Close =====
+function SlaByStage(props: { data: ISocMetrics }): ReactElement {
+  const { t } = useI18n();
+  const { data } = props;
+  const stages = [
+    ['acknowledge', 'Response', 'Time to first response'],
+    ['notify', 'Notify', 'Time to Notify'],
+    ['remediate', 'Remediate', 'Time to Remediate'],
+    ['close', 'Close', 'Time to Close']
+  ] as const;
+  return (
+    <Panel
+      title="SLA by stage"
+      subtitle={t('One SLA for every source (Settings > SLA targets, the same goals as Jira).')}
+    >
+      <Box className="grid gap-3" sx={{ gridTemplateColumns: { xs: '1fr 1fr', md: 'repeat(4, 1fr)' } }}>
+        {stages.map(([stage, label, jiraName]) => {
+          const s = data.totals.slaStages[stage];
+          const counted = s.met + s.breached;
+          const pct = counted ? (s.met / counted) * 100 : null;
+          return (
+            <Box key={stage} className="rounded-lg border p-3" sx={{ borderColor: 'divider' }}>
+              <Box className="text-sm font-medium">{t(label)}</Box>
+              <Box className="text-xs" sx={{ color: 'text.secondary' }}>
+                {jiraName}
+              </Box>
+              <Box className="mt-1 text-2xl font-semibold tabular-nums" sx={{ color: pct === null ? 'text.secondary' : pct >= 90 ? GOOD : BAD }}>
+                {pct === null ? '—' : fmtPct(pct, 0)}
+              </Box>
+              <Box className="text-xs tabular-nums" sx={{ color: 'text.secondary' }}>
+                {counted
+                  ? t('{met} met · {breached} breached', { met: s.met, breached: s.breached })
+                  : t('Not measured')}
+              </Box>
+              {s.running ? (
+                <Box className="text-xs tabular-nums" sx={{ color: BAD }}>
+                  {t('{count} still running in Jira', { count: s.running })}
+                </Box>
+              ) : null}
+            </Box>
+          );
+        })}
+      </Box>
+    </Panel>
+  );
+}
+
 // ===== Response pipeline: one bullet graph per step =====
 function Pipeline(props: { data: ISocMetrics }): ReactElement {
   const { t } = useI18n();
@@ -775,7 +849,7 @@ function Pipeline(props: { data: ISocMetrics }): ReactElement {
             </ToggleButton>
             {PRIORITY_LIST.map((p) => (
               <ToggleButton key={p} value={p} sx={{ px: 1.2, py: 0.2 }}>
-                {p}
+                {priorityLabel(p, t)}
               </ToggleButton>
             ))}
           </ToggleButtonGroup>
@@ -785,7 +859,7 @@ function Pipeline(props: { data: ISocMetrics }): ReactElement {
       <Box className="space-y-3">
         {stages.map((info) => {
           const stat = statFor(info.stage);
-          const target = info.target && priority !== 'all' ? data.targets[priority as (typeof PRIORITY_LIST)[number]][info.target] : null;
+          const target = info.target && priority !== 'all' ? data.goals[priority as (typeof PRIORITY_LIST)[number]]?.[info.target] ?? null : null;
           const late = stat?.mean !== null && stat?.mean !== undefined && target !== null && stat.mean > target;
           return (
             <Tooltip
@@ -867,7 +941,7 @@ function Backlog(props: { data: ISocMetrics }): ReactElement {
                 <Box className="flex-1">{b.label}</Box>
                 <Box className="flex gap-1">
                   {[...PRIORITY_LIST].filter((p) => b.byPriority[p]).map((p) => (
-                    <Box key={p} component="span" className="text-xs tabular-nums" sx={{ color: 'text.secondary' }}>
+                    <Box key={p} component="span" title={priorityLabel(p, t)} className="text-xs tabular-nums" sx={{ color: 'text.secondary' }}>
                       {p}·{b.byPriority[p]}
                     </Box>
                   ))}
@@ -948,8 +1022,8 @@ function Breaches(props: { data: ISocMetrics }): ReactElement {
                 </Box>
                 {b.breached.map((x) => (
                   <Box key={x.stage} className="rounded-md px-1.5 py-0.5 text-xs tabular-nums" sx={{ color: BAD, bgcolor: `${BAD}12` }}>
-                    {t(x.stage === 'acknowledge' ? 'Acknowledge' : x.stage === 'notify' ? 'Notify' : 'Remediate')} {fmtMinutes(x.minutes)} /{' '}
-                    {fmtMinutes(x.target)}
+                    {t(x.stage === 'acknowledge' ? 'Response' : x.stage === 'notify' ? 'Notify' : x.stage === 'remediate' ? 'Remediate' : 'Close')}{' '}
+                    {x.minutes === null ? '—' : fmtMinutes(x.minutes)} / {x.target === null ? '—' : fmtMinutes(x.target)}
                   </Box>
                 ))}
               </Box>
@@ -958,6 +1032,9 @@ function Breaches(props: { data: ISocMetrics }): ReactElement {
         ) : (
           <Empty text="No SLA breaches in this period." />
         )}
+        <Box className="mt-2 text-xs" sx={{ color: 'text.secondary' }}>
+          {t('One SLA for every source: each stage is compared with the target of its priority (Settings > SLA targets). Jira\'s elapsed time is used when Jira measures the stage.')}
+        </Box>
       </Panel>
     </Box>
   );
@@ -983,6 +1060,7 @@ function Overview(props: { data: ISocMetrics; noData: boolean }): ReactElement {
         <Backlog data={data} />
         <Arrivals data={data} />
       </Box>
+      <SlaByStage data={data} />
       <Breaches data={data} />
     </Box>
   );
@@ -996,7 +1074,7 @@ function ResponseTab(props: { data: ISocMetrics }): ReactElement {
   const { drill, setClient, exporting } = useActions();
   return (
     <Box data-pdf-tab="Response & SLA">
-      <SectionTitle title={data.period.bucket === 'week' ? 'Trend by week' : 'Trend by month'} />
+      <SectionTitle title={data.period.bucket === 'day' ? 'Trend by day' : data.period.bucket === 'week' ? 'Trend by week' : 'Trend by month'} />
       <Box className="grid gap-3" sx={{ gridTemplateColumns: { xs: '1fr', lg: 'repeat(3, 1fr)' } }}>
         <Panel title="Detect and notify" subtitle="Mean, minutes">
           {data.trend.some((b) => b.detect !== null || b.notify !== null) ? (
@@ -1028,14 +1106,14 @@ function ResponseTab(props: { data: ISocMetrics }): ReactElement {
             <Empty text="No remediate or close times in this period." />
           )}
         </Panel>
-        <Panel title={data.period.bucket === 'week' ? 'Incidents per week' : 'Incidents per month'} subtitle="By priority, by detection date">
+        <Panel title={data.period.bucket === 'day' ? 'Incidents per day' : data.period.bucket === 'week' ? 'Incidents per week' : 'Incidents per month'} subtitle="By priority, by detection date">
           {totals.incidents ? (
             <BarChart
               height={240}
               xAxis={[{ scaleType: 'band', data: labels }]}
               series={[...PRIORITY_LIST, 'none'].map((p) => ({
                 data: data.trend.map((b) => b.byPriority[p] ?? 0),
-                label: p === 'none' ? t('No priority') : p,
+                label: p === 'none' ? t('No priority') : priorityLabel(p, t),
                 stack: 'p',
                 color: PRIORITY_COLORS[p]
               }))}
@@ -1047,7 +1125,10 @@ function ResponseTab(props: { data: ISocMetrics }): ReactElement {
         </Panel>
       </Box>
 
-      <SectionTitle title="Response by priority" subtitle="Means per priority against the SLA targets." />
+      <SectionTitle
+        title="Response by priority"
+        subtitle="Means per priority against the SLA targets (the same goals as Jira)."
+      />
       <Paper variant="outlined" className="overflow-x-auto p-2" sx={{ borderRadius: 3 }}>
         <table className="w-full min-w-[760px] text-sm">
           <thead>
@@ -1055,12 +1136,14 @@ function ResponseTab(props: { data: ISocMetrics }): ReactElement {
               <th className="p-2 text-left font-medium">{t('Priority')}</th>
               <th className="p-2 font-medium">{t('Incidents')}</th>
               <th className="p-2 font-medium">{t('Detect')}</th>
-              <th className="p-2 font-medium">{t('Acknowledge')}</th>
+              <th className="p-2 font-medium">{t('Response')}</th>
+              <th className="p-2 font-medium">{t('Response target')}</th>
               <th className="p-2 font-medium">{t('Notify')}</th>
               <th className="p-2 font-medium">{t('Notify target')}</th>
               <th className="p-2 font-medium">{t('Remediate')}</th>
               <th className="p-2 font-medium">{t('Remediate target')}</th>
               <th className="p-2 font-medium">{t('Close')}</th>
+              <th className="p-2 font-medium">{t('Close target')}</th>
               <th className="p-2 font-medium">{t('FP rate')}</th>
               <th className="p-2 font-medium">{t('SLA attainment')}</th>
             </tr>
@@ -1068,13 +1151,14 @@ function ResponseTab(props: { data: ISocMetrics }): ReactElement {
           <tbody>
             {PRIORITY_LIST.map((p) => {
               const row = data.byPriority[p];
-              const within = (value: number | null, target: number): string | undefined =>
-                value === null ? undefined : value <= target ? GOOD : BAD;
+              const goal = data.goals[p] ?? {};
+              const within = (value: number | null, target: number | undefined): string | undefined =>
+                value === null || target === undefined ? undefined : value <= target ? GOOD : BAD;
               return (
                 <tr
                   key={p}
                   style={{ borderColor: 'rgba(128,128,128,0.2)' }}
-                  {...clickable(() => drill({ label: p, params: { priority: p } }), exporting, 'border-t text-right')}
+                  {...clickable(() => drill({ label: priorityLabel(p, t), params: { priority: p } }), exporting, 'border-t text-right')}
                   className={`border-t text-right ${exporting ? '' : 'cursor-pointer hover:bg-black/[.04]'}`}
                 >
                   <td className="p-2 text-left">
@@ -1082,18 +1166,22 @@ function ResponseTab(props: { data: ISocMetrics }): ReactElement {
                   </td>
                   <td className="p-2">{row.incidents}</td>
                   <td className="p-2">{fmtMinutes(row.stages.detect.mean)}</td>
-                  <td className="p-2" style={{ color: within(row.stages.acknowledge.mean, data.targets[p].acknowledge) }}>
+                  <td className="p-2" style={{ color: within(row.stages.acknowledge.mean, goal.acknowledge) }}>
                     {fmtMinutes(row.stages.acknowledge.mean)}
                   </td>
-                  <td className="p-2" style={{ color: within(row.stages.notify.mean, data.targets[p].notify) }}>
+                  <td className="p-2">{fmtMinutes(goal.acknowledge ?? null)}</td>
+                  <td className="p-2" style={{ color: within(row.stages.notify.mean, goal.notify) }}>
                     {fmtMinutes(row.stages.notify.mean)}
                   </td>
-                  <td className="p-2">{fmtMinutes(data.targets[p].notify)}</td>
-                  <td className="p-2" style={{ color: within(row.stages.remediate.mean, data.targets[p].remediate) }}>
+                  <td className="p-2">{fmtMinutes(goal.notify ?? null)}</td>
+                  <td className="p-2" style={{ color: within(row.stages.remediate.mean, goal.remediate) }}>
                     {fmtMinutes(row.stages.remediate.mean)}
                   </td>
-                  <td className="p-2">{fmtMinutes(data.targets[p].remediate)}</td>
-                  <td className="p-2">{fmtMinutes(row.stages.close.mean)}</td>
+                  <td className="p-2">{fmtMinutes(goal.remediate ?? null)}</td>
+                  <td className="p-2" style={{ color: within(row.stages.close.mean, goal.close) }}>
+                    {fmtMinutes(row.stages.close.mean)}
+                  </td>
+                  <td className="p-2">{fmtMinutes(goal.close ?? null)}</td>
                   <td className="p-2">{fmtPct(row.fpRate, 0)}</td>
                   <td
                     className="p-2 font-semibold"
@@ -1334,7 +1422,7 @@ function TeamTab(props: { data: ISocMetrics }): ReactElement {
                   <th className="py-1 font-medium">{t('Incidents')}</th>
                   <th className="py-1 font-medium">{t('Open')}</th>
                   <th className="py-1 font-medium">{t('True positives')}</th>
-                  <th className="py-1 font-medium">{t('Acknowledge')}</th>
+                  <th className="py-1 font-medium">{t('Response')}</th>
                   <th className="py-1 font-medium">{t('Close')}</th>
                   <th className="py-1 font-medium">{t('SLA attainment')}</th>
                 </tr>
@@ -1540,6 +1628,7 @@ export default function SocMetricsPage(): ReactElement {
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const [customerId, setCustomerId] = useState('');
   const [source, setSource] = useState('');
+  const [bucket, setBucket] = useState(''); // '' = automatic (week, or month for long periods)
   const [tab, setTab] = useState(0);
   const [drill, setDrill] = useState<IDrill | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -1560,9 +1649,10 @@ export default function SocMetricsPage(): ReactElement {
       new URLSearchParams({
         ...(days === 'custom' ? { from: dayStart(fromDay), to: dayEnd(toDay) } : { days: String(days) }),
         ...(customerId && { customerId }),
-        ...(source && { source })
+        ...(source && { source }),
+        ...(bucket && { bucket })
       }).toString(),
-    [days, fromDay, toDay, customerId, source]
+    [days, fromDay, toDay, customerId, source, bucket]
   );
   const { data, isLoading, isValidating, mutate } = useTiData<ISocMetrics>(
     `/api/soc-metrics?${query}`,
@@ -1601,6 +1691,7 @@ export default function SocMetricsPage(): ReactElement {
     },
     openTab: (next): void => setTab(next),
     openSettings: canManage ? (): void => setSettingsOpen(true) : null,
+    setBucket: (next): void => setBucket(next),
     exporting: false
   };
 
@@ -1658,7 +1749,7 @@ export default function SocMetricsPage(): ReactElement {
                 data.health.value === null ? '—' : String(data.health.value)
               ].map((text) => ({ text, fontSize: 16, bold: true })),
               [
-                t('Mean time to acknowledge'),
+                t('Mean time to response'),
                 t('Mean time to notify'),
                 t('Mean time to contain'),
                 t('Mean time to remediate'),
@@ -1920,6 +2011,8 @@ export default function SocMetricsPage(): ReactElement {
               {Object.entries(data.sources).map(([key, info]) => (
                 <SourceCard key={key} source={key} info={info} jiraConfigured={data.jiraConfigured} />
               ))}
+              <SourceCard source="ingestion" info={data.ingestionSource} jiraConfigured={data.jiraConfigured} />
+              <SourceCard source="rules" info={data.rulesSource} jiraConfigured={data.jiraConfigured} />
             </Box>
 
             {noData ? (
@@ -1946,6 +2039,8 @@ export default function SocMetricsPage(): ReactElement {
               <Tab label={t('Detection quality')} />
               <Tab label={t('Team & AI')} />
               <Tab label={drill ? `${t('Incidents')} · ${drill.label}` : t('Incidents')} />
+              <Tab label={t('Log ingestion')} />
+              <Tab label={t('Rule health')} />
             </Tabs>
             <Box sx={{ opacity: stale ? 0.45 : 1, pointerEvents: stale ? 'none' : undefined, transition: 'opacity .2s' }}>
               {tab === 0 ? (
@@ -1956,6 +2051,10 @@ export default function SocMetricsPage(): ReactElement {
                 <DetectionTab data={data} />
               ) : tab === 3 ? (
                 <TeamTab data={data} />
+              ) : tab === 5 ? (
+                <LogIngestionTab query={query} onSettings={canManage ? (): void => setSettingsOpen(true) : null} />
+              ) : tab === 6 ? (
+                <RuleHealthTab query={query} onSettings={canManage ? (): void => setSettingsOpen(true) : null} />
               ) : (
                 <Incidents query={query} refreshMs={refreshMs} drill={drill} clearDrill={(): void => setDrill(null)} />
               )}

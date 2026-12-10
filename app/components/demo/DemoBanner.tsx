@@ -28,7 +28,7 @@ export default function DemoBanner(): ReactElement | null {
   if (!demo) return null;
   return (
     <Box
-      className="sticky top-0 z-[1300] flex flex-wrap items-center justify-center gap-3 px-3 py-1 text-sm"
+      className="relative z-40 flex flex-wrap items-center justify-center gap-3 px-3 py-1 text-sm"
       sx={{ backgroundColor: 'warning.main', color: 'warning.contrastText' }}
     >
       <Box className="font-bold tracking-wider">{t('DEMO ENVIRONMENT')}</Box>

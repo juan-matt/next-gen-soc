@@ -32,21 +32,25 @@ const menus: {
     sortOrder: 5
   },
   {
-    name: 'Threat Intel',
+    name: 'Log Health',
     sortOrder: 6
   },
   {
-    name: 'MDR',
+    name: 'Threat Intel',
     sortOrder: 7
   },
   {
-    name: 'Other',
+    name: 'MDR',
     sortOrder: 8
+  },
+  {
+    name: 'Other',
+    sortOrder: 9
   },
   {
     name: 'Guidance',
     path: '/demc/guidance',
-    sortOrder: 9
+    sortOrder: 10
   },
 
   // Admin
@@ -143,6 +147,12 @@ const menus: {
     parentName: 'Manage'
   },
   {
+    name: 'SOAR Connections',
+    path: '/demc/manage/soar',
+    sortOrder: 7,
+    parentName: 'Manage'
+  },
+  {
     name: 'Log Type',
     path: '/demc/manage/log-type',
     sortOrder: 7,
@@ -168,25 +178,69 @@ const menus: {
     sortOrder: 3,
     parentName: 'Use Case'
   },
+  {
+    name: 'Detection Validation',
+    path: '/demc/use-case/validation',
+    sortOrder: 4,
+    parentName: 'Use Case'
+  },
+
+  // Log Health
+  {
+    name: 'Log Data Quality',
+    path: '/demc/log-health/quality',
+    sortOrder: 1,
+    parentName: 'Log Health'
+  },
+  {
+    name: 'Log Filtering',
+    path: '/demc/log-health/filtering',
+    sortOrder: 2,
+    parentName: 'Log Health'
+  },
+  {
+    name: 'Scoring Settings',
+    path: '/demc/log-health/scoring',
+    sortOrder: 3,
+    parentName: 'Log Health'
+  },
 
   // MDR
   {
+    name: 'MDR Alerts',
+    path: '/demc/mdr/alerts',
+    sortOrder: 1,
+    parentName: 'MDR'
+  },
+  {
+    name: 'MDR Agent Health',
+    path: '/demc/mdr/agent-health',
+    sortOrder: 2,
+    parentName: 'MDR'
+  },
+  {
+    name: 'MDR Coverage',
+    path: '/demc/mdr/coverage',
+    sortOrder: 3,
+    parentName: 'MDR'
+  },
+  {
     name: 'MDR Endpoint',
     path: '/demc/mdr/endpoint',
-    sortOrder: 1,
+    sortOrder: 4,
     parentName: 'MDR'
   },
   {
     name: 'MDR Customer',
     path: '/demc/mdr/customer',
-    sortOrder: 2,
+    sortOrder: 5,
     parentName: 'MDR'
   },
 
   // Other
   {
-    name: 'AbuseIPDB',
-    path: '/demc/other/abuseipdb',
+    name: 'IOC Check',
+    path: '/demc/other/ioc-check',
     sortOrder: 1,
     parentName: 'Other'
   },
@@ -194,6 +248,12 @@ const menus: {
     name: 'Ticket Checking',
     path: '/demc/other/ticket-checking',
     sortOrder: 2,
+    parentName: 'Other'
+  },
+  {
+    name: 'All Tickets',
+    path: '/demc/other/all-tickets',
+    sortOrder: 3,
     parentName: 'Other'
   },
   {
@@ -229,25 +289,25 @@ const menus: {
   {
     name: 'AI Chat',
     path: '/demc/other/ai-chat',
-    sortOrder: 5,
+    sortOrder: 6,
     parentName: 'Other'
   },
   {
     name: 'Cyber Security News',
     path: '/demc/other/news',
-    sortOrder: 4,
+    sortOrder: 5,
     parentName: 'Other'
   },
   {
     name: 'Broadcast',
     path: '/demc/other/broadcast',
-    sortOrder: 3,
+    sortOrder: 4,
     parentName: 'Other'
   },
   {
     name: 'Demo Environment',
     path: '/demc/other/demo',
-    sortOrder: 6,
+    sortOrder: 7,
     parentName: 'Other'
   }
 ];
@@ -327,6 +387,8 @@ const permissions = [
   { name: 'asset.manage', menuName: 'Asset' },
   { name: 'secret-key.view', menuName: 'Secret Key' },
   { name: 'secret-key.manage', menuName: 'Secret Key' },
+  { name: 'soar.view', menuName: 'SOAR Connections' },
+  { name: 'soar.manage', menuName: 'SOAR Connections' },
   { name: 'log-type.view', menuName: 'Log Type' },
   { name: 'log-type.manage', menuName: 'Log Type' },
   { name: 'detection.view', menuName: 'Detection' },
@@ -334,9 +396,22 @@ const permissions = [
   { name: 'coverage.view', menuName: 'Coverage' },
   { name: 'rule-draft.view', menuName: 'Rule Drafts' },
   { name: 'rule-draft.manage', menuName: 'Rule Drafts' },
+  { name: 'detection-validation.view', menuName: 'Detection Validation' },
+  { name: 'detection-validation.manage', menuName: 'Detection Validation' },
+  { name: 'log-quality.view', menuName: 'Log Data Quality' },
+  { name: 'log-quality.manage', menuName: 'Log Data Quality' },
+  { name: 'log-filtering.view', menuName: 'Log Filtering' },
+  { name: 'log-filtering.manage', menuName: 'Log Filtering' },
+  { name: 'log-scoring.view', menuName: 'Scoring Settings' },
+  { name: 'log-scoring.manage', menuName: 'Scoring Settings' },
+  { name: 'mdr-alerts.view', menuName: 'MDR Alerts' },
+  { name: 'mdr-alerts.manage', menuName: 'MDR Alerts' },
+  { name: 'mdr-agent-health.view', menuName: 'MDR Agent Health' },
+  { name: 'mdr-coverage.view', menuName: 'MDR Coverage' },
   { name: 'mdr-endpoint.manage', menuName: 'MDR Endpoint' },
   { name: 'mdr-customer.view', menuName: 'MDR Customer' },
   { name: 'mdr-customer.manage', menuName: 'MDR Customer' },
+  { name: 'all-tickets.view', menuName: 'All Tickets' },
   { name: 'ticket-checking.view', menuName: 'Ticket Checking' },
   { name: 'ticket-checking.manage', menuName: 'Ticket Checking' },
   { name: 'broadcast.view', menuName: 'Broadcast' },

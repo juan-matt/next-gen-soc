@@ -7,6 +7,7 @@ import {
   parseJsonArray,
   parseJsonObject
 } from '@/utils/threat-intel';
+import { listVersions } from '@/utils/threat-model-versions';
 
 export default apiHandler({
   GET: async (req, res) => {
@@ -17,6 +18,7 @@ export default apiHandler({
     if (!row) throw new ApiError(404, 'Threat model not found.');
     const names = await clientNameMap();
     const { files, result, ...rest } = row;
+    const versions = await listVersions(row.rootId ?? row.id);
     res.status(200).json({
       isSuccess: true,
       message: 'Threat model found.',
@@ -25,7 +27,9 @@ export default apiHandler({
         customerName: row.customerId ? names.get(row.customerId) ?? null : null,
         // file bodies stay on the server
         files: parseJsonArray<IStoredFile>(files).map(({ name, type, size }) => ({ name, type, size })),
-        result: parseJsonObject<Record<string, unknown>>(result)
+        result: parseJsonObject<Record<string, unknown>>(result),
+        newFiles: parseJsonArray<string>(row.newFiles),
+        versions
       }
     });
   },

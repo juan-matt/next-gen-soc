@@ -3,6 +3,7 @@ import {
   abuseChSettingsView,
   abuseIpdbSettingsView,
   checkHttpUrl,
+  checkSecureUrl,
   mispSettingsView,
   saveAbuseChSettings,
   saveAbuseIpdbSettings,
@@ -15,6 +16,7 @@ import {
   webSearchSettingsView
 } from '@/utils/integrations';
 import { detectionsAiStatus } from '@/utils/detections-ai';
+import { GithubKind, githubSyncSettingsView, saveGithubSyncSettings } from '@/utils/github-sync';
 import { emailInput } from '@/utils/mail/email-form';
 import { emailSettingsView, removeEmailSettings, saveEmailSettings } from '@/utils/mail/email-settings';
 
@@ -27,7 +29,8 @@ const view = async () => ({
   abuseCh: await abuseChSettingsView(),
   misp: await mispSettingsView(),
   email: await emailSettingsView(),
-  detectionsAi: await detectionsAiStatus()
+  detectionsAi: await detectionsAiStatus(),
+  githubSync: await githubSyncSettingsView()
 });
 
 // undefined keeps the stored key, '' removes it.
@@ -46,7 +49,7 @@ export default apiHandler({
     if (body.type === 'jira') {
       const url = bodyString(body, 'url', 500);
       const username = bodyString(body, 'username', 200);
-      if (url) checkHttpUrl(url, 'Jira URL');
+      if (url) checkSecureUrl(url, 'Jira URL');
       if (url && !username) throw new ApiError(400, 'Give the Jira user (email for Jira Cloud).');
       await saveJiraSettings({ url, username, apiKey: keyInput(body) }, session.id);
       res.status(200).json({ isSuccess: true, message: url ? 'Jira connection saved.' : 'Jira connection removed.', data: await view() });
@@ -83,7 +86,7 @@ export default apiHandler({
     }
     if (body.type === 'misp') {
       const url = bodyString(body, 'url', 500);
-      if (url) checkHttpUrl(url, 'MISP URL');
+      if (url) checkSecureUrl(url, 'MISP URL');
       const raw = (body.import ?? {}) as Record<string, unknown>;
       const tags = (Array.isArray(raw.tags) ? raw.tags : String(raw.tags ?? '').split(','))
         .map((tag) => String(tag).trim().slice(0, 200))
@@ -108,6 +111,18 @@ export default apiHandler({
       }
       await saveEmailSettings(emailInput(body), session.id);
       res.status(200).json({ isSuccess: true, message: 'Email settings saved.', data: await view() });
+      return;
+    }
+    if (body.type === 'github-sync') {
+      const kind = String(body.kind ?? 'github') as GithubKind;
+      if (kind !== 'github' && kind !== 'ghe') throw new ApiError(400, 'Choose GitHub.com or GitHub Enterprise.');
+      const repoUrl = bodyString(body, 'repoUrl', 500);
+      await saveGithubSyncSettings({ kind, repoUrl, branch: bodyString(body, 'branch', 100), token: keyInput(body) }, session.id);
+      res.status(200).json({
+        isSuccess: true,
+        message: repoUrl ? 'GitHub Sync settings saved.' : 'GitHub Sync settings removed.',
+        data: await view()
+      });
       return;
     }
     throw new ApiError(400, 'Unknown integration.');

@@ -5,6 +5,7 @@ import { ETemplateError } from '@/enums/template-error-enum';
 import useLoading from '@/hooks/useLoading';
 import { axiosMain } from '@/utils/axios/client';
 import useSWR from 'swr';
+import type { EntityOrderKey, EntityOrderMode, IocCheckMode } from '@/utils/triage-order';
 
 // ===== Types shared by the Threat Intel pages =====
 
@@ -196,6 +197,8 @@ export interface ITiThreatModelRow {
   riskLevel: Priority | null;
   threatCount: number;
   gapCount: number;
+  version: number;
+  rootId: string | null;
   startedAt: string | null;
   finishedAt: string | null;
   createdAt: string;
@@ -219,6 +222,41 @@ export interface ITiThreatModel {
   startedAt: string | null;
   finishedAt: string | null;
   createdAt: string;
+  rootId: string | null;
+  version: number;
+  refineMode: 'refine' | 'full' | null;
+  refineNote: string | null;
+  newFiles: string[];
+  demoPreset: string | null;
+  versions: ITiThreatModelVersion[];
+}
+
+export interface ITiThreatModelVersion {
+  id: string;
+  version: number;
+  status: string;
+  createdAt: string;
+  finishedAt: string | null;
+  mode: 'refine' | 'full' | null;
+  by: string | null;
+  changed: string[];
+  addedFiles: string[];
+  note: boolean;
+}
+
+export interface ITiDemoPreset {
+  key: string;
+  label: string;
+  company: string;
+  website: string;
+  sector: string;
+  countries: string;
+  notes: string;
+  searchWeb: boolean;
+  compareLogs: boolean;
+  customerId: string;
+  files: { name: string; url: string }[];
+  refine: { note: string; files: { name: string; url: string }[] };
 }
 
 export interface IApiResponse<T> {
@@ -227,7 +265,7 @@ export interface IApiResponse<T> {
   data?: T;
 }
 
-export const RUNNING_STATUSES = ['running', 'queued', 'researching', 'drafting'];
+export const RUNNING_STATUSES = ['running', 'queued', 'researching', 'profiling', 'drafting'];
 
 // ===== Data hooks =====
 
@@ -244,7 +282,8 @@ const useAuthHeader = () => {
 export function useTiData<T>(
   key: string | null,
   poll?: (data: T | undefined) => number,
-  options: { keepPreviousData?: boolean } = {}
+  // onFail: handle a failed load yourself (no error toast).
+  options: { keepPreviousData?: boolean; onFail?: (message: string) => void } = {}
 ) {
   const authHeader = useAuthHeader();
   const { onError } = useLoading();
@@ -255,7 +294,9 @@ export function useTiData<T>(
         await axiosMain.get(key!, { headers: await authHeader() })
       ).data;
       if (!response.isSuccess) {
-        onError(response.message ?? ETemplateError.err400, false);
+        const message = response.message ?? ETemplateError.err400;
+        if (options.onFail) options.onFail(message);
+        else onError(message, false);
         return undefined;
       }
       return response.data;
@@ -338,6 +379,7 @@ export interface IHuntRunSample {
 }
 
 export interface IUdmSearchResult {
+  via?: SecopsVia;
   hitCount: number;
   moreAvailable: boolean;
   events: IUdmEventSummary[];
@@ -350,13 +392,21 @@ export interface ISecopsClient {
   name: string;
   region: string;
   hasServiceAccount: boolean;
+  hasMcp?: boolean;
+  hasApi?: boolean;
+  caseSource?: 'soar' | 'mcp';
 }
+
+// How the SecOps page reaches a client: the MCP server, the Chronicle API (GET only), or auto.
+export type SecopsVia = 'mcp' | 'api';
+export type SecopsViaChoice = SecopsVia | 'auto';
 
 export interface ISecopsTest {
   endpoint: string | null;
   toolCount: number;
   tools: string[];
   operations: Record<string, string | null>;
+  via?: SecopsVia;
 }
 
 export type ISecopsAnalysisResult = ITriageOutput;
@@ -416,17 +466,54 @@ export interface ITriageEvidence {
     misp?: ITiIocEnrichment['misp'];
     abuseipdb?: ITiIocEnrichment['abuseipdb'];
     demcIntel: { articleId: string; title: string }[];
+    iocCheck?: {
+      mode: IocCheckMode;
+      verdict: string;
+      score: number;
+      hits: number;
+      run: number;
+      summary: string;
+      sources: { name: string; verdict: string; summary: string }[];
+      tags: string[];
+      mitre: string[];
+      error?: string;
+    };
   }[];
   notes: string[];
   caseData?: unknown;
   promptChars?: number;
+  entityOrder?: { mode: EntityOrderMode; alertType: string | null; order: EntityOrderKey[] };
+  iocCheckMode?: IocCheckMode;
 }
 
 export interface ITriageSettings {
   instructions: string;
   windowHours: number;
   maxEntities: number;
+  entityOrderMode: EntityOrderMode;
+  entityOrder: EntityOrderKey[];
+  iocCheckMode: IocCheckMode;
   defaultInstructions: string;
+}
+
+// Run mode of the AI triage (SecOps > Playbook): manual (default) or automatic.
+export interface ITriageAuto {
+  mode: 'manual' | 'auto';
+  source: 'alerts' | 'cases';
+  customerIds: string[];
+  intervalMinutes: number;
+  minSeverity: 'any' | 'low' | 'medium' | 'high' | 'critical';
+  maxPerRun: number;
+  via: SecopsViaChoice;
+  enabledAt: string | null;
+  state: {
+    lastRunAt: string | null;
+    lastRun: {
+      at: string;
+      started: number;
+      clients: { customerId: string; name: string; found: number; started: number; skipped: number; error: string | null }[];
+    } | null;
+  };
 }
 
 export const LOG_RUNNING = ['running', 'summarizing'];

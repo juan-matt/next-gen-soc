@@ -15,16 +15,28 @@ export const VERDICTS = ['true_positive', 'false_positive', 'benign'] as const;
 export type Verdict = (typeof VERDICTS)[number];
 export const STAGES = ['detect', 'acknowledge', 'notify', 'contain', 'remediate', 'close'] as const;
 export type Stage = (typeof STAGES)[number];
-const TARGET_STAGES = ['acknowledge', 'notify', 'remediate'] as const;
+// One SLA for every incident: Response (= acknowledge), Notify, Remediate, Close.
+const TARGET_STAGES = ['acknowledge', 'notify', 'remediate', 'close'] as const;
 type TargetStage = (typeof TARGET_STAGES)[number];
+export type SlaStage = TargetStage;
+
+// One Jira SLA as Jira measured it.
+export interface IJiraSlaStage {
+  breached: boolean;
+  done: boolean; // the cycle has stopped
+  elapsedMins: number | null;
+  goalMins: number | null;
+}
+export type IJiraSla = Partial<Record<SlaStage, IJiraSlaStage>>;
 
 export type ITargets = Record<Priority, Record<TargetStage, number>>; // minutes
 
+// The same goals as the Jira SLAs (Critical/High/Medium/Low, Severity 1-4).
 export const DEFAULT_TARGETS: ITargets = {
-  P1: { acknowledge: 10, notify: 30, remediate: 240 },
-  P2: { acknowledge: 30, notify: 60, remediate: 720 },
-  P3: { acknowledge: 60, notify: 120, remediate: 2880 },
-  P4: { acknowledge: 240, notify: 480, remediate: 5760 }
+  P1: { acknowledge: 30, notify: 15, remediate: 240, close: 1440 },
+  P2: { acknowledge: 120, notify: 30, remediate: 480, close: 2880 },
+  P3: { acknowledge: 240, notify: 60, remediate: 1440, close: 4320 },
+  P4: { acknowledge: 1440, notify: 240, remediate: 4320, close: 7200 }
 };
 
 // Jira fields read for each incident value. Dates may be ISO strings, Jira SLA
@@ -45,6 +57,11 @@ export interface IJiraFields {
   contained: string;
   remediated: string;
   closed: string;
+  // Jira Service Management SLA fields (met/breached as Jira measures them).
+  slaResponse: string;
+  slaNotify: string;
+  slaRemediate: string;
+  slaClose: string;
 }
 
 export const DEFAULT_JIRA_FIELDS: IJiraFields = {
@@ -62,7 +79,11 @@ export const DEFAULT_JIRA_FIELDS: IJiraFields = {
   notified: 'created',
   contained: '',
   remediated: 'resolutiondate',
-  closed: 'resolutiondate'
+  closed: 'resolutiondate',
+  slaResponse: 'customfield_10056', // Time to first response
+  slaNotify: 'customfield_11224', // Time to Notify
+  slaRemediate: 'customfield_11225', // Time to Remediate
+  slaClose: 'customfield_11226' // Time to Close
 };
 export const DEFAULT_JQL = 'created >= -90d ORDER BY created DESC';
 
@@ -74,6 +95,9 @@ export interface ISyncState {
   message: string;
   count: number;
 }
+// Sync jobs: the incident sources plus the SecOps log ingestion (service account).
+export type SyncJob = IncidentSource | 'ingestion' | 'rules';
+
 export interface ISocSettings {
   targets: ITargets;
   jiraEnabled: boolean;
@@ -81,8 +105,10 @@ export interface ISocSettings {
   jiraFields: IJiraFields;
   secopsEnabled: boolean;
   ticketEnabled: boolean;
+  ingestionEnabled: boolean;
+  rulesEnabled: boolean;
   syncMinutes: number;
-  syncStatus: Partial<Record<IncidentSource, ISyncState>>;
+  syncStatus: Partial<Record<SyncJob, ISyncState>>;
   syncRunning: boolean;
   syncStarted: string | null;
   updatedAt: string | null;
@@ -132,6 +158,8 @@ export const getSocSettings = async (): Promise<ISocSettings> => {
     jiraFields: { ...DEFAULT_JIRA_FIELDS, ...parseJson<Partial<IJiraFields>>(row?.jiraFields, {}) },
     secopsEnabled: row?.secopsEnabled ?? false,
     ticketEnabled: row?.ticketEnabled ?? true,
+    ingestionEnabled: row?.ingestionEnabled ?? false,
+    rulesEnabled: row?.rulesEnabled ?? false,
     syncMinutes: SYNC_MINUTE_OPTIONS.includes(row?.syncMinutes ?? 0) ? row!.syncMinutes : 60,
     syncStatus: parseJson(row?.syncStatus, {}),
     syncRunning: row?.syncRunning ?? false,
@@ -151,6 +179,8 @@ export const saveSocSettings = async (body: Record<string, unknown>, userId: str
     jiraFields: JSON.stringify(body.jiraFields !== undefined ? cleanFields(body.jiraFields) : current.jiraFields),
     secopsEnabled: typeof body.secopsEnabled === 'boolean' ? body.secopsEnabled : current.secopsEnabled,
     ticketEnabled: typeof body.ticketEnabled === 'boolean' ? body.ticketEnabled : current.ticketEnabled,
+    ingestionEnabled: typeof body.ingestionEnabled === 'boolean' ? body.ingestionEnabled : current.ingestionEnabled,
+    rulesEnabled: typeof body.rulesEnabled === 'boolean' ? body.rulesEnabled : current.rulesEnabled,
     syncMinutes: SYNC_MINUTE_OPTIONS.includes(Number(body.syncMinutes)) ? Number(body.syncMinutes) : current.syncMinutes,
     updatedById: userId
   };
@@ -165,11 +195,15 @@ export const normalizePriority = (raw: unknown): Priority | null => {
   const value = String(raw).trim().toLowerCase().replace(/^priority_/, '');
   if (!value) return null;
   if (/^p?[1-4]$/.test(value)) return `P${value.replace('p', '')}` as Priority;
-  if (/^(critical|highest|blocker|urgent|sev ?1|very ?high)/.test(value)) return 'P1';
-  if (/^(high|major|sev ?2)/.test(value)) return 'P2';
-  if (/^(medium|normal|moderate|sev ?3)/.test(value)) return 'P3';
-  if (/^(low|lowest|minor|trivial|info|informational|sev ?4)/.test(value)) return 'P4';
-  return null;
+  // The severity word wins over a number: Jira names such as "Sev 1 - High" are
+  // High (P2), and "Critical (Severity 1)" is Critical (P1).
+  if (/\b(critical|highest|blocker|urgent|very ?high)\b/.test(value)) return 'P1';
+  if (/\b(high|major)\b/.test(value)) return 'P2';
+  if (/\b(medium|normal|moderate)\b/.test(value)) return 'P3';
+  if (/\b(low|lowest|minor|trivial|info|informational)\b/.test(value)) return 'P4';
+  // Only a number: "Sev 2", "Severity 3", "P1 - ...".
+  const n = /^(?:sev(?:erity)?[ _-]?|p)([1-4])\b/.exec(value)?.[1];
+  return n ? (`P${n}` as Priority) : null;
 };
 
 export const normalizeVerdict = (raw: unknown): Verdict | null => {
@@ -221,6 +255,7 @@ export interface IIncidentInput {
   containedAt?: unknown;
   remediatedAt?: unknown;
   closedAt?: unknown;
+  jiraSla?: IJiraSla | null;
 }
 
 // Client lookup by id, code, name, Jira project or Jira organisation id.
@@ -287,6 +322,7 @@ export const toIncidentRow = (
     containedAt: toDate(input.containedAt),
     remediatedAt: toDate(input.remediatedAt),
     closedAt,
+    jiraSla: input.jiraSla && Object.keys(input.jiraSla).length ? JSON.stringify(input.jiraSla) : null,
     deletedAt: null
   };
 };
@@ -327,7 +363,12 @@ export interface IMetricsQuery {
   to: Date;
   customerId?: string | null;
   source?: IncidentSource | null;
+  bucket?: TrendBucket | null; // null: automatic
 }
+
+export const TREND_BUCKETS = ['day', 'week', 'month'] as const;
+export type TrendBucket = (typeof TREND_BUCKETS)[number];
+export const MAX_DAY_BUCKETS = 92; // longer periods fall back to weeks
 
 export const parseMetricsQuery = (query: Record<string, unknown>, forcedCustomerId?: string | null): IMetricsQuery => {
   const now = Date.now();
@@ -338,7 +379,8 @@ export const parseMetricsQuery = (query: Record<string, unknown>, forcedCustomer
   if (to.getTime() - from.getTime() > 730 * DAY) from = new Date(to.getTime() - 730 * DAY);
   const source = SOURCES.includes(query.source as IncidentSource) ? (query.source as IncidentSource) : null;
   const customerId = forcedCustomerId ?? (typeof query.customerId === 'string' && query.customerId ? query.customerId : null);
-  return { from, to, customerId, source };
+  const bucket = TREND_BUCKETS.includes(query.bucket as TrendBucket) ? (query.bucket as TrendBucket) : null;
+  return { from, to, customerId, source, bucket };
 };
 
 type Incident = Awaited<ReturnType<typeof loadIncidents>>[number];
@@ -410,19 +452,77 @@ const stageStat = (incidents: Incident[], stage: Stage): IStageStat => {
   return { mean: mean(values), median: median(values), count: values.length };
 };
 
-// Each stage with a target counts once it is measured; an incident meets its
-// SLA when every measured stage is within target.
-const slaCheck = (i: Incident, targets: ITargets): { measured: boolean; met: boolean; breached: TargetStage[] } => {
-  const target = targets[(i.priority as Priority) ?? 'P4'] ?? targets.P4;
-  const breached: TargetStage[] = [];
+export interface ISlaRules {
+  targets: ITargets;
+}
+interface ISlaBreach {
+  stage: SlaStage;
+  minutes: number | null;
+  target: number | null;
+}
+
+const jiraSlaOf = (i: Incident): IJiraSla | null => {
+  if (!i.jiraSla) return null;
+  try {
+    return JSON.parse(i.jiraSla) as IJiraSla;
+  } catch {
+    return null;
+  }
+};
+
+// The time of one SLA stage of one incident. When Jira measures the stage
+// (its SLA field), Jira's elapsed time is used, which follows Jira's calendar
+// and pauses; a clock still running counts only once it is past the target.
+// Otherwise the time from detection to the stage. null = not measured yet.
+const slaMinutes = (i: Incident, stage: SlaStage, target: number, jira: IJiraSla | null): { minutes: number; running: boolean } | null => {
+  const s = jira?.[stage];
+  if (s && s.elapsedMins !== null) {
+    if (s.done) return { minutes: s.elapsedMins, running: false };
+    return s.elapsedMins > target ? { minutes: s.elapsedMins, running: true } : null;
+  }
+  const minutes = stageMinutes(i, stage);
+  return minutes === null ? null : { minutes, running: false };
+};
+
+// One SLA for every source: each stage is compared with the target of the
+// incident's priority (Settings > SLA targets, the same goals as Jira). An
+// incident is measured once one stage is, and meets its SLA when no measured
+// stage is over target.
+const slaCheck = (i: Incident, rules: ISlaRules): { measured: boolean; met: boolean; breached: ISlaBreach[] } => {
+  const target = rules.targets[(i.priority as Priority) ?? 'P4'] ?? rules.targets.P4;
+  const jira = jiraSlaOf(i);
+  const breached: ISlaBreach[] = [];
   let measured = false;
   for (const stage of TARGET_STAGES) {
-    const minutes = stageMinutes(i, stage);
-    if (minutes === null) continue;
+    const m = slaMinutes(i, stage, target[stage], jira);
+    if (!m) continue;
     measured = true;
-    if (minutes > target[stage]) breached.push(stage);
+    if (m.minutes > target[stage]) breached.push({ stage, minutes: m.minutes, target: target[stage] });
   }
   return { measured, met: measured && !breached.length, breached };
+};
+
+// SLA per stage: met, breached, and breached while Jira's clock still runs.
+export interface IStageSla {
+  met: number;
+  breached: number;
+  running: number;
+}
+const stageSla = (incidents: Incident[], rules: ISlaRules): Record<SlaStage, IStageSla> => {
+  const out = Object.fromEntries(TARGET_STAGES.map((s) => [s, { met: 0, breached: 0, running: 0 }])) as Record<SlaStage, IStageSla>;
+  for (const i of incidents) {
+    const target = rules.targets[(i.priority as Priority) ?? 'P4'] ?? rules.targets.P4;
+    const jira = jiraSlaOf(i);
+    for (const stage of TARGET_STAGES) {
+      const m = slaMinutes(i, stage, target[stage], jira);
+      if (!m) continue;
+      if (m.minutes > target[stage]) {
+        out[stage].breached++;
+        if (m.running) out[stage].running++;
+      } else out[stage].met++;
+    }
+  }
+  return out;
 };
 
 const verdictCounts = (incidents: Incident[]) => {
@@ -432,9 +532,9 @@ const verdictCounts = (incidents: Incident[]) => {
   return { tp, fp, benign, withVerdict: tp + fp + benign, unknown: incidents.length - tp - fp - benign };
 };
 
-const summarize = (incidents: Incident[], targets: ITargets) => {
+const summarize = (incidents: Incident[], rules: ISlaRules) => {
   const verdicts = verdictCounts(incidents);
-  const sla = incidents.map((i) => slaCheck(i, targets));
+  const sla = incidents.map((i) => slaCheck(i, rules));
   const measured = sla.filter((s) => s.measured).length;
   const met = sla.filter((s) => s.met).length;
   return {
@@ -444,6 +544,7 @@ const summarize = (incidents: Incident[], targets: ITargets) => {
     tpRate: ratio(verdicts.tp, verdicts.withVerdict),
     verdicts,
     sla: { value: ratio(met, measured), met, measured, breached: measured - met },
+    slaStages: stageSla(incidents, rules),
     stages: Object.fromEntries(STAGES.map((stage) => [stage, stageStat(incidents, stage)])) as Record<Stage, IStageStat>
   };
 };
@@ -454,6 +555,11 @@ const startOfWeek = (date: Date): Date => {
   const day = (local.getUTCDay() + 6) % 7;
   const start = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() - day);
   return new Date(start - 7 * 3600_000);
+};
+const startOfDay = (date: Date): Date => {
+  // Midnight WIB (UTC+7).
+  const local = new Date(date.getTime() + 7 * 3600_000);
+  return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) - 7 * 3600_000);
 };
 const startOfMonth = (date: Date): Date => {
   const local = new Date(date.getTime() + 7 * 3600_000);
@@ -618,6 +724,7 @@ const healthScore = (parts: { key: string; value: number | null; weight: number 
 export const computeSocMetrics = async (query: IMetricsQuery) => {
   const settings = await getSocSettings();
   const { targets } = settings;
+  const rules: ISlaRules = { targets };
   const span = query.to.getTime() - query.from.getTime();
   const prevFrom = new Date(query.from.getTime() - span);
   const scope = { customerId: query.customerId, source: query.source };
@@ -637,28 +744,37 @@ export const computeSocMetrics = async (query: IMetricsQuery) => {
   const aiTriage = await aiTriageFigures(query.customerId, query.from, query.to, incidents);
   const customerName = new Map(customers.map((c) => [c.id, c.name]));
 
-  const current = summarize(incidents, targets);
-  const prior = summarize(previous, targets);
+  const current = summarize(incidents, rules);
+  const prior = summarize(previous, rules);
 
   const byPriority = Object.fromEntries(
     [...PRIORITIES, 'none'].map((p) => {
       const list = incidents.filter((i) => (i.priority ?? 'none') === p);
-      const s = summarize(list, targets);
+      const s = summarize(list, rules);
       return [p, { incidents: list.length, stages: s.stages, sla: s.sla, fpRate: s.fpRate }];
     })
   );
 
-  // Trend buckets: weeks up to 26 of them, otherwise months.
-  const weekly = span <= 26 * 7 * DAY;
+  // Trend buckets: as asked (days only up to MAX_DAY_BUCKETS), else weeks up
+  // to 26 of them, otherwise months. Days and weeks are WIB.
+  const bucket: TrendBucket =
+    query.bucket === 'day' && span <= MAX_DAY_BUCKETS * DAY
+      ? 'day'
+      : query.bucket === 'month'
+        ? 'month'
+        : query.bucket === 'week' || span <= 26 * 7 * DAY
+          ? 'week'
+          : 'month';
+  const firstStart = bucket === 'day' ? startOfDay(query.from) : bucket === 'week' ? startOfWeek(query.from) : startOfMonth(query.from);
   const buckets: { start: Date; end: Date }[] = [];
-  for (let start = weekly ? startOfWeek(query.from) : startOfMonth(query.from); start < query.to; ) {
-    const end = weekly ? new Date(start.getTime() + 7 * DAY) : nextMonth(start);
+  for (let start = firstStart; start < query.to; ) {
+    const end = bucket === 'day' ? new Date(start.getTime() + DAY) : bucket === 'week' ? new Date(start.getTime() + 7 * DAY) : nextMonth(start);
     buckets.push({ start, end });
     start = end;
   }
   const trend = buckets.map(({ start, end }) => {
     const list = incidents.filter((i) => i.detectedAt >= start && i.detectedAt < end);
-    const s = summarize(list, targets);
+    const s = summarize(list, rules);
     return {
       start: start.toISOString(),
       end: (end < query.to ? end : query.to).toISOString(),
@@ -677,7 +793,7 @@ export const computeSocMetrics = async (query: IMetricsQuery) => {
 
   const verdictGroup = (name: string, list: Incident[]) => ({ name, total: list.length, ...verdictCounts(list) });
   const breaches = incidents
-    .map((i) => ({ i, check: slaCheck(i, targets) }))
+    .map((i) => ({ i, check: slaCheck(i, rules) }))
     .filter((x) => x.check.breached.length)
     .sort((a, b) => b.i.detectedAt.getTime() - a.i.detectedAt.getTime())
     .slice(0, 10)
@@ -689,11 +805,7 @@ export const computeSocMetrics = async (query: IMetricsQuery) => {
       client: i.customerId ? customerName.get(i.customerId) ?? null : i.clientLabel,
       detectedAt: i.detectedAt.toISOString(),
       url: i.url,
-      breached: check.breached.map((stage) => ({
-        stage,
-        minutes: stageMinutes(i, stage),
-        target: targets[(i.priority as Priority) ?? 'P4'][stage]
-      }))
+      breached: check.breached
     }));
 
   const sources = Object.fromEntries(
@@ -723,10 +835,26 @@ export const computeSocMetrics = async (query: IMetricsQuery) => {
       from: query.from.toISOString(),
       to: query.to.toISOString(),
       prevFrom: prevFrom.toISOString(),
-      bucket: weekly ? 'week' : 'month'
+      bucket,
+      bucketAsked: query.bucket ?? null,
+      dayAllowed: span <= MAX_DAY_BUCKETS * DAY
     },
     targets,
+    goals: targets,
     sources,
+    // SecOps log ingestion (service account), shown apart from the incident sources.
+    ingestionSource: {
+      count: settings.syncStatus.ingestion?.count ?? 0,
+      lastChange: null as string | null,
+      sync: settings.syncStatus.ingestion ?? null,
+      enabled: settings.ingestionEnabled
+    },
+    rulesSource: {
+      count: settings.syncStatus.rules?.count ?? 0,
+      lastChange: null as string | null,
+      sync: settings.syncStatus.rules ?? null,
+      enabled: settings.rulesEnabled
+    },
     clients: customers.map((c) => ({ id: c.id, name: c.name })).sort((a, b) => a.name.localeCompare(b.name)),
     syncRunning: settings.syncRunning,
     syncMinutes: settings.syncMinutes,
@@ -753,7 +881,7 @@ export const computeSocMetrics = async (query: IMetricsQuery) => {
           incidents,
           (i) => i.customerId ?? (i.clientLabel ? `label:${i.clientLabel}` : null),
           (key, list) => {
-            const s = summarize(list, targets);
+            const s = summarize(list, rules);
             return {
               id: key.startsWith('label:') ? null : key,
               name: key.startsWith('label:') ? key.slice(6) : customerName.get(key) ?? key,
@@ -775,7 +903,7 @@ export const computeSocMetrics = async (query: IMetricsQuery) => {
       incidents,
       (i) => i.assignee,
       (name, list) => {
-        const s = summarize(list, targets);
+        const s = summarize(list, rules);
         return {
           name,
           incidents: list.length,

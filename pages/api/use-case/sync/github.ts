@@ -1,7 +1,7 @@
 import { ETemplateError } from '@/enums/template-error-enum';
 import { ISyncGitHubConflict } from '@/interfaces/core';
 import { ISyncGitHubAPI } from '@/interfaces/core/api';
-import { createAxiosGitHubEnterprise } from '@/utils/axios/client';
+import { checkRepository, getGithubSyncConfig, githubAxios } from '@/utils/github-sync';
 import { upsertFile } from '@/utils/github';
 import prisma from '@/utils/prisma';
 import { AxiosInstance } from 'axios';
@@ -33,18 +33,30 @@ export default async function handler(
 
   try {
     if (req.method === 'POST') {
-      const GITHUB_URL: string = process.env.GITHUB_URL!;
-      const GITHUB_ACCESS_TOKEN: string = process.env.GITHUB_ACCESS_TOKEN!;
-
-      const githubUrlPath: string[] = new URL(GITHUB_URL).pathname
-        .split('/')
-        .filter(Boolean);
-      const [organization, repository] = githubUrlPath;
-
-      const axiosGitHubEnterprise: AxiosInstance = createAxiosGitHubEnterprise(
-        GITHUB_URL,
-        GITHUB_ACCESS_TOKEN
-      );
+      // Target set in Admin > Integrations > GitHub Sync (or the old
+      // GITHUB_URL / GITHUB_ACCESS_TOKEN environment). Private repositories only:
+      // the files hold client rule text.
+      const config = await getGithubSyncConfig();
+      if (!config) {
+        return res.status(400).json({
+          isSuccess: false,
+          message: 'GitHub Sync is not set up. Add the repository in Admin > Integrations > GitHub Sync.'
+        });
+      }
+      let repository;
+      try {
+        repository = await checkRepository(config);
+      } catch (error) {
+        return res.status(400).json({ isSuccess: false, message: error instanceof Error ? error.message : 'GitHub check failed.' });
+      }
+      if (!repository.isPrivate) {
+        return res.status(400).json({
+          isSuccess: false,
+          message: `${repository.fullName} is ${repository.visibility}. GitHub Sync only writes to a private repository, because the files contain client rules.`
+        });
+      }
+      const { owner: organization, repo: repositoryName, branch } = config;
+      const axiosGitHubEnterprise: AxiosInstance = githubAxios(config);
 
       const useCaseIds: string[] = Array.isArray(req.body.useCaseIds)
         ? (req.body.useCaseIds as string[])
@@ -110,11 +122,12 @@ export default async function handler(
                 upsertFile(
                   axiosGitHubEnterprise,
                   organization,
-                  repository,
+                  repositoryName,
                   filePath,
                   rule.detection!,
                   overrides.has(filePath),
-                  resolveAll
+                  resolveAll,
+                  branch
                 )
               );
             }
@@ -128,11 +141,12 @@ export default async function handler(
                   upsertFile(
                     axiosGitHubEnterprise,
                     organization,
-                    repository,
+                    repositoryName,
                     filePath,
                     detailRule.detection!,
                     overrides.has(filePath),
-                    resolveAll
+                    resolveAll,
+                    branch
                   )
                 );
               }

@@ -17,6 +17,15 @@ export default async function handler(
   }
 
   const id: string = typeof req.query.id === 'string' ? req.query.id : '';
+  // Google SecOps is read-only for AgenticSOC (see utils/axios): say so plainly.
+  if (process.env.CHRONICLE_ALLOW_WRITES !== 'true') {
+    return res.status(403).json({
+      isSuccess: false,
+      message:
+        'Google SecOps is read-only for AgenticSOC: deploying rules and changing live / alerting are turned off. Make the change in Google SecOps itself, then sync.'
+    });
+  }
+
   try {
     const session: ISession = getSession(req);
 

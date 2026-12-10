@@ -1,5 +1,6 @@
 'use client';
 
+import SecopsSyncPanel from '@/components/use-case/SecopsSyncPanel';
 import { T } from '@/i18n';
 import CustomButton from '@/components/custom/CustomButton';
 import CustomConflictDialog from '@/components/custom/CustomConflictDialog';
@@ -385,6 +386,13 @@ function UseCaseDetectionSyncGSOPageContent(): ReactElement {
           </Tooltip>
         </Box>
       </Box>
+      <SecopsSyncPanel
+        customerId={selectedCustomerId}
+        customerName={(customers ?? []).find((customer: ICustomer): boolean => customer.id === selectedCustomerId)?.name ?? ''}
+        onImported={(): void => {
+          void handleSyncChronicle();
+        }}
+      />
       {hasFetched &&
         chronicleConflicts.length === 0 &&
         chronicleMissing.length === 0 &&

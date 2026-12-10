@@ -103,6 +103,8 @@ export interface IAuditLog {
   statusCode?: number | null;
   ipAddress?: string | null;
   userAgent?: string | null;
+  action?: string | null;
+  detail?: string | null;
 
   user?: IUser | null;
 

@@ -309,6 +309,9 @@ export const isOpenRouter = (llm: { provider: string; baseUrl: string | null }):
   }
 };
 
+// Server messages meaning "this model cannot take images / files".
+const UNSUPPORTED_INPUT = /multimodal|image(_url)? (input|content)?.*not (supported|enabled)|not support(ed)? .*(image|vision|file)|does not support (image|vision)|vision.*not (supported|enabled)/i;
+
 class OpenAiHttpError extends LlmError {
   constructor(
     public status: number,
@@ -410,7 +413,12 @@ const chatStream = async (
       continue;
     }
     if (chunk.error) {
-      throw new LlmError(`AI provider error: ${chunk.error.message ?? 'unknown'}`);
+      const message = `AI provider error: ${chunk.error.message ?? 'unknown'}`;
+      // Some servers (vLLM, SGLang...) refuse images or files inside the
+      // stream instead of with an HTTP 400: treat it as a 400 so the caller
+      // retries with PDFs as text and images left out.
+      if (UNSUPPORTED_INPUT.test(message)) throw new OpenAiHttpError(400, message);
+      throw new LlmError(message);
     }
     const choice = chunk.choices?.[0];
     if (!choice) continue;

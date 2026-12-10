@@ -18,6 +18,7 @@ import useSession from '@/contexts/ContextSession';
 import {
   IAiCapabilities,
   ITiClientOption,
+  ITiDemoPreset,
   ITiThreatModelRow,
   RUNNING_STATUSES,
   useTiAction,
@@ -47,7 +48,7 @@ import {
   GridActionsCellItemProps,
   GridColDef, GridRowParams } from '@mui/x-data-grid';
 import { useRouter } from 'next/navigation';
-import { ChangeEvent, ReactElement, useState } from 'react';
+import { ChangeEvent, ReactElement, useEffect, useState } from 'react';
 
 const MAX_TOTAL = 8 * 1024 * 1024;
 const ACCEPT = '.pdf,.png,.jpg,.jpeg,.gif,.webp,.txt,.md,.csv,.json,.xml,.yaml,.yml,.log,.drawio,.svg,.html';
@@ -75,6 +76,30 @@ function NewThreatModelDialog(props: {
   });
   const [files, setFiles] = useState<File[]>([]);
   const total = files.reduce((sum, file) => sum + file.size, 0);
+  // Demo workspace: a sample company fills the form (prepared run, no AI).
+  const presets = useTiData<ITiDemoPreset[]>('/api/threat-model/demo-presets').data ?? [];
+  const [preset, setPreset] = useState('');
+  const applyPreset = async (key: string): Promise<void> => {
+    setPreset(key);
+    const p = presets.find((x) => x.key === key);
+    if (!p) {
+      setForm({ company: '', website: '', sector: '', countries: '', notes: '', searchWeb: true, compareLogs: false, customerId: '' });
+      setFiles([]);
+      return;
+    }
+    setForm({ company: p.company, website: p.website, sector: p.sector, countries: p.countries, notes: p.notes, searchWeb: p.searchWeb, compareLogs: p.compareLogs, customerId: p.customerId });
+    const loaded = await Promise.all(
+      p.files.map(async (f) => {
+        const blob = await (await fetch(f.url)).blob();
+        return new File([blob], f.name, { type: blob.type || 'image/png' });
+      })
+    );
+    setFiles(loaded);
+  };
+  useEffect(() => {
+    if (props.open && presets.length && !preset && !form.company) void applyPreset(presets[0].key);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.open, presets.length]);
   const websiteError = !!form.website && !/^https:\/\/\S+$/i.test(form.website);
 
   const addFiles = (event: ChangeEvent<HTMLInputElement>): void => {
@@ -85,6 +110,7 @@ function NewThreatModelDialog(props: {
   const submit = async (): Promise<void> => {
     const body = new FormData();
     Object.entries(form).forEach(([key, value]) => body.append(key, String(value)));
+    if (preset) body.append('demoPreset', preset);
     files.forEach((file) => body.append('files', file, file.name));
     const response = await run<{ id: string }>('post', '/api/threat-model', body, 'Uploading...', {
       multipart: true
@@ -97,6 +123,30 @@ function NewThreatModelDialog(props: {
       <DialogTitle>New Threat Model</DialogTitle>
       <DialogContent>
         <Box className="space-y-4 pt-2">
+          {presets.length ? (
+            <Box className="space-y-2">
+              <TextField
+                select
+                fullWidth
+                size="small"
+                label="Sample customer (demo)"
+                value={preset}
+                onChange={(event): void => void applyPreset(event.target.value)}
+              >
+                {presets.map((p) => (
+                  <MenuItem key={p.key} value={p.key}>
+                    {p.label}
+                  </MenuItem>
+                ))}
+                <MenuItem value="">Empty form (real AI run)</MenuItem>
+              </TextField>
+              {preset ? (
+                <Alert severity="success">
+                  Demo sample: the profile and attack map are ready in about 20 seconds from prepared data, without AI or web search. Refine it afterwards with the prepared rev 3 diagram to show a new version. Add your own diagram instead to have the AI draw the map.
+                </Alert>
+              ) : null}
+            </Box>
+          ) : null}
           <TextField
             fullWidth
             autoFocus
@@ -222,8 +272,8 @@ function NewThreatModelDialog(props: {
               </TextField>
             ) : null}
           </Box>
-          <Alert severity={ai && !ai.provider ? 'error' : 'info'}>
-            {ai && !ai.provider ? (
+          <Alert severity={ai && !ai.provider && !preset ? 'error' : 'info'}>
+            {ai && !ai.provider && !preset ? (
               <>No active AI provider. Add one in Admin &gt; AI Provider first.</>
             ) : (
               <>
@@ -294,6 +344,7 @@ export default function ThreatModellingPage(): ReactElement {
         <Box className="py-2">
           <Box className="font-bold">
             <TiLink href={`/demc/threat-intel/modelling/${params.row.id}`}>{params.row.company}</TiLink>
+            {params.row.version > 1 ? <Chip size="small" variant="outlined" label={`v${params.row.version}`} sx={{ ml: 1, height: 18, fontSize: 11 }} /> : null}
           </Box>
           <Box className="text-xs" sx={{ color: 'text.secondary' }}>
             {params.row.website ?? 'no website'}

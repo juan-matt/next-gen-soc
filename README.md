@@ -45,6 +45,13 @@ docker compose up -d --build
 The `init` service creates the database schema and seeds menus, permissions and the first admin
 (`SEED_ADMIN_USERNAME` / `SEED_ADMIN_PASSWORD`).
 
+`docker-compose.dokploy.yml` encrypts traffic inside the Docker network (database, express and python services)
+with a private CA. Create the certificates once before the first start:
+
+```bash
+sh docker/tls/gen-internal-certs.sh   # writes docker/tls/certs (git-ignored, never commit it)
+```
+
 The compose files are written for a Traefik reverse proxy (Dokploy): the app is published at `https://DEMC_DOMAIN`
 through the external `dokploy-network`. Without Traefik, remove that network and add `ports: ["3000:3000"]` to the
 `web` service, then open `http://localhost:3000`. `docker-compose.dokploy.yml` also includes the optional demo container.
@@ -71,7 +78,12 @@ The in-app **Guidance** page explains every menu.
 
 ## Security notes
 
-- Never commit `.env`. Integration keys entered in the UI are encrypted with `ENCRYPT_KEY` and never sent back to the browser.
+- Never commit `.env`. Integration keys entered in the UI are encrypted at rest with AES-256-GCM (key derived from
+  `ENCRYPT_KEY`) and never sent back to the browser. Keep a backup of `ENCRYPT_KEY` with the database backup.
+- URLs that receive a credential (Jira, MISP, AI providers, MCP connectors) must use https; plain http is accepted only
+  for internal hosts. The app sends HSTS and the usual security headers, and masks secrets in its logs.
+- Admin > Audit Log records security events (for example who turned the MCP server on, which AI apps were approved,
+  and every MCP request).
 - Put the app behind HTTPS. If you use an access proxy (e.g. Cloudflare Access) and want the MCP server, allow
   `/mcp`, `/oauth/*` and `/.well-known/*` through it.
 - Data a connected AI app reads is sent to that AI provider; only connect providers your organisation allows for client data.

@@ -1,3 +1,4 @@
+import { isPrivateHost } from '@/utils/secure-url';
 import { ApiError, bodyString } from '@/utils/api-handler';
 import { checkEmails, EMAIL_PROVIDERS, EmailProvider, SmtpSecurity } from '@/utils/mail/email-settings';
 import 'server-only';
@@ -20,6 +21,9 @@ const emailInput = (body: Record<string, unknown>) => {
       : 'starttls';
     const host = bodyString(smtp, 'host', 200).trim();
     if (provider === 'smtp' && !/^[a-z0-9.-]+$/i.test(host)) throw new Error('Give the SMTP server name, for example smtp.office365.com.');
+    if (provider === 'smtp' && security === 'none' && bodyString(smtp, 'username', 200).trim() && !isPrivateHost(host)) {
+      throw new Error('SMTP security "none" sends the password unencrypted: choose TLS or STARTTLS (none is only allowed for an internal mail relay).');
+    }
     const tenantId = bodyString(m365, 'tenantId', 100).trim();
     const clientId = bodyString(m365, 'clientId', 100).trim();
     if (provider === 'microsoft365' && (!/^[0-9a-f-]{36}$/i.test(tenantId) || !/^[0-9a-f-]{36}$/i.test(clientId))) {

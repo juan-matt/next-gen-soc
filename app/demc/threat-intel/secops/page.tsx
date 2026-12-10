@@ -27,6 +27,8 @@ import {
   ISecopsClient,
   ISecopsTest,
   IUdmSearchResult,
+  SecopsVia,
+  SecopsViaChoice,
   useTiAction,
   useTiData
 } from '@/hooks/useThreatIntel';
@@ -151,6 +153,16 @@ const toAlert = (raw: AnyRecord, index: number): IAlertRow => {
   };
 };
 
+const VIA_LABEL: Record<SecopsVia, string> = { mcp: 'SecOps MCP', api: 'Chronicle API (GET)' };
+
+// Which access a choice ends up using for a client ('auto': MCP when connected, else the API).
+const resolveVia = (choice: SecopsViaChoice, client: ISecopsClient | null): SecopsVia | null => {
+  if (!client) return null;
+  if (choice === 'mcp') return client.hasMcp === false ? null : 'mcp';
+  if (choice === 'api') return client.hasApi ? 'api' : null;
+  return client.hasMcp !== false ? 'mcp' : client.hasApi ? 'api' : null;
+};
+
 const includesText = (values: string[], needle: string): boolean =>
   !needle || values.some((value) => value.toLowerCase().includes(needle.toLowerCase()));
 
@@ -159,8 +171,33 @@ const includesText = (values: string[], needle: string): boolean =>
 function AnalysisView(props: {
   analysis: ISecopsAnalysis;
   onRunQuery: (query: string) => void;
+  onStarted?: () => void;
 }): ReactElement {
   const { analysis } = props;
+  const { hasPermission } = useSession();
+  const { run, isAction } = useTiAction();
+  if (analysis.status === 'waiting') {
+    return (
+      <Alert
+        severity="warning"
+        action={
+          hasPermission('secops.manage') ? (
+            <CustomButton
+              label="Run AI"
+              fullWidth={false}
+              isLoading={isAction}
+              handleAction={async (): Promise<void> => {
+                await run('post', `/api/secops/analysis/${analysis.id}`, {}, 'Starting the AI triage...');
+                props.onStarted?.();
+              }}
+            />
+          ) : undefined
+        }
+      >
+        Sent by the playbook while the run mode is Manual: the AI triage starts when an analyst clicks Run AI.
+      </Alert>
+    );
+  }
   if (analysis.status === 'running') {
     return (
       <Box className="space-y-3">
@@ -184,17 +221,18 @@ function AnalysisView(props: {
 
 // One analysis with its evidence, refreshed while it runs.
 function AnalysisDetail(props: { id: string; onRunQuery: (query: string) => void }): ReactElement {
-  const { data } = useTiData<ISecopsAnalysis>(`/api/secops/analysis/${props.id}`, (latest) =>
+  const { data, mutate } = useTiData<ISecopsAnalysis>(`/api/secops/analysis/${props.id}`, (latest) =>
     !latest || latest.status === 'running' ? 4000 : 0
   );
   if (!data) return <CircularProgress size={24} />;
-  return <AnalysisView analysis={data} onRunQuery={props.onRunQuery} />;
+  return <AnalysisView analysis={data} onRunQuery={props.onRunQuery} onStarted={(): void => void mutate()} />;
 }
 
 // ===== Case / alert detail dialog =====
 
 function ItemDialog(props: {
   customerId: string;
+  via: SecopsViaChoice;
   kind: 'case' | 'alert';
   id: string;
   onClose: () => void;
@@ -219,7 +257,7 @@ function ItemDialog(props: {
       const response = await run<{ title: string; data: AnyRecord }>(
         'post',
         `/api/secops/${props.kind}`,
-        { customerId: props.customerId, [props.kind === 'case' ? 'caseId' : 'alertId']: props.id },
+        { customerId: props.customerId, via: props.via, [props.kind === 'case' ? 'caseId' : 'alertId']: props.id },
         '',
         { silent: true }
       );
@@ -227,7 +265,7 @@ function ItemDialog(props: {
       else setError(response.message);
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.customerId, props.kind, props.id]);
+  }, [props.customerId, props.via, props.kind, props.id]);
 
   const caseAlerts = (item?.data.alerts as AnyRecord[] | undefined) ?? [];
   const comments = (item?.data.comments as AnyRecord[] | undefined) ?? [];
@@ -242,7 +280,10 @@ function ItemDialog(props: {
           {item && props.kind === 'case' ? (
             <>
               <Box className="flex flex-wrap gap-2 text-sm">
-                {['priority', 'stage', 'status', 'assignee'].map((field) => {
+                {item.data.source ? (
+                  <Chip size="small" color="secondary" variant="outlined" label={item.data.source === 'soar' ? 'Source: SOAR API (GET)' : `Source: ${VIA_LABEL[item.data.source === 'api' ? 'api' : 'mcp']}`} />
+                ) : null}
+                {['priority', 'stage', 'status', 'assignee', 'environment'].map((field) => {
                   const value = pickStr(item.data.case, [field, `${field}.displayName`]);
                   return value ? <Chip key={field} size="small" variant="outlined" label={`${field}: ${cleanEnum(value)}`} /> : null;
                 })}
@@ -277,6 +318,27 @@ function ItemDialog(props: {
                   </Box>
                 )}
               </Section>
+              {Array.isArray(item.data.events) && item.data.events.length ? (
+                <Section title={`Alert events from SOAR (${(item.data.events as AnyRecord[]).length} alert(s))`}>
+                  <Box className="space-y-1 text-sm">
+                    {(item.data.events as AnyRecord[]).map((alert, index) => {
+                      const events = (alert.securityEvents ?? alert.security_events ?? alert.securityEventCards ?? []) as unknown[];
+                      const entities = (alert.entities ?? alert.domainEntities ?? []) as unknown[];
+                      return (
+                        <Box key={index}>
+                          <b>{pickStr(alert, ['name', 'title', 'identifier', 'ruleGenerator']) || `Alert ${index + 1}`}</b>{' '}
+                          <span className="text-xs">
+                            · {Array.isArray(events) ? events.length : 0} event(s) · {Array.isArray(entities) ? entities.length : 0} entit(ies)
+                          </span>
+                        </Box>
+                      );
+                    })}
+                    <Box className="text-xs" sx={{ color: 'text.secondary' }}>
+                      Full event fields are in the raw data below and are given to the AI analysis.
+                    </Box>
+                  </Box>
+                </Section>
+              ) : null}
               {comments.length ? (
                 <Section title={`Comments (${comments.length})`}>
                   <Box className="space-y-2">
@@ -291,6 +353,11 @@ function ItemDialog(props: {
                 </Section>
               ) : null}
             </>
+          ) : null}
+          {item && props.kind === 'alert' && item.data.source ? (
+            <Box className="flex flex-wrap gap-2 text-sm">
+              <Chip size="small" color="secondary" variant="outlined" label={`Source: ${VIA_LABEL[item.data.source === 'api' ? 'api' : 'mcp']}`} />
+            </Box>
           ) : null}
           {item ? (
             <Box>
@@ -317,6 +384,7 @@ function ItemDialog(props: {
                   handleAction={async (): Promise<void> => {
                     await run('post', '/api/secops/analysis', {
                       customerId: props.customerId,
+                      via: props.via,
                       kind: props.kind,
                       externalId: props.id
                     }, 'Starting AI analysis...');
@@ -347,7 +415,7 @@ function ItemDialog(props: {
 
 // ===== Tabs =====
 
-function CasesTab(props: { customerId: string; onOpen: (id: string) => void }): ReactElement {
+function CasesTab(props: { customerId: string; via: SecopsViaChoice; onOpen: (id: string) => void }): ReactElement {
   const { run } = useTiAction();
   const [rows, setRows] = useState<ICaseRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -360,7 +428,7 @@ function CasesTab(props: { customerId: string; onOpen: (id: string) => void }): 
   const load = useCallback(async (): Promise<void> => {
     setLoading(true);
     setError(null);
-    const response = await run<AnyRecord[]>('post', '/api/secops/cases', { customerId: props.customerId }, '', { silent: true });
+    const response = await run<AnyRecord[]>('post', '/api/secops/cases', { customerId: props.customerId, via: props.via }, '', { silent: true });
     setLoading(false);
     if (response.isSuccess) setRows((response.data ?? []).map(toCase));
     else {
@@ -368,7 +436,7 @@ function CasesTab(props: { customerId: string; onOpen: (id: string) => void }): 
       setError(response.message);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.customerId]);
+  }, [props.customerId, props.via]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -434,7 +502,7 @@ function CasesTab(props: { customerId: string; onOpen: (id: string) => void }): 
   );
 }
 
-function AlertsTab(props: { customerId: string; onOpen: (id: string) => void }): ReactElement {
+function AlertsTab(props: { customerId: string; via: SecopsViaChoice; onOpen: (id: string) => void }): ReactElement {
   const { run } = useTiAction();
   const [rows, setRows] = useState<IAlertRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -451,7 +519,7 @@ function AlertsTab(props: { customerId: string; onOpen: (id: string) => void }):
     const response = await run<AnyRecord[]>(
       'post',
       '/api/secops/alerts',
-      { customerId: props.customerId, days: Number(days), openOnly: openOnly === 'true' },
+      { customerId: props.customerId, via: props.via, days: Number(days), openOnly: openOnly === 'true' },
       '',
       { silent: true }
     );
@@ -462,7 +530,7 @@ function AlertsTab(props: { customerId: string; onOpen: (id: string) => void }):
       setError(response.message);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.customerId, days, openOnly]);
+  }, [props.customerId, props.via, days, openOnly]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -538,7 +606,7 @@ function AlertsTab(props: { customerId: string; onOpen: (id: string) => void }):
   );
 }
 
-function UdmTab(props: { customerId: string; query: string; setQuery: (query: string) => void }): ReactElement {
+function UdmTab(props: { customerId: string; via: SecopsViaChoice; query: string; setQuery: (query: string) => void }): ReactElement {
   const { hasPermission } = useSession();
   const canHunt = hasPermission('threat-hunting.manage');
   const { run } = useTiAction();
@@ -556,7 +624,7 @@ function UdmTab(props: { customerId: string; query: string; setQuery: (query: st
     const response = await run<IUdmSearchResult>(
       'post',
       '/api/secops/udm',
-      { customerId: props.customerId, query: props.query, days: Number(days) },
+      { customerId: props.customerId, via: props.via, query: props.query, days: Number(days) },
       '',
       { silent: true }
     );
@@ -569,7 +637,7 @@ function UdmTab(props: { customerId: string; query: string; setQuery: (query: st
     const response = await run<{ query: string }>(
       'post',
       '/api/secops/translate',
-      { customerId: props.customerId, text },
+      { customerId: props.customerId, via: props.via, text },
       '',
       { silent: true }
     );
@@ -646,7 +714,7 @@ function UdmTab(props: { customerId: string; query: string; setQuery: (query: st
       </FilterBar>
       {error ? <Alert severity="error">{error}</Alert> : null}
       {result ? (
-        <Section title={`Results: ${result.hitCount}${result.moreAvailable ? '+' : ''} event(s)`}>
+        <Section title={`Results: ${result.hitCount}${result.moreAvailable ? '+' : ''} event(s)${result.via ? ` · via ${VIA_LABEL[result.via]}` : ''}`}>
           <Box className="space-y-2">
             <FilterBar>
               <SearchField value={filter} onChange={setFilter} placeholder="Host, user, IP, detail" />
@@ -696,7 +764,7 @@ function AnalysesTab(props: { customerId: string; onRunQuery: (query: string) =>
       field: 'source',
       headerName: 'From',
       width: 100,
-      valueGetter: (_value, row) => (row.source === 'playbook' ? 'Playbook' : 'Manual')
+      valueGetter: (_value, row) => (row.source === 'playbook' ? 'Playbook' : row.source === 'auto' ? 'Automatic' : row.source === 'mdr' ? 'MDR' : 'Manual')
     },
     {
       field: 'title',
@@ -731,7 +799,7 @@ function AnalysesTab(props: { customerId: string; onRunQuery: (query: string) =>
         <SearchField value={search} onChange={setSearch} placeholder="Title, ID, summary" />
         <FilterSelect label="Clients" value={onlyClient} onChange={setOnlyClient} width={170} options={[{ value: 'true', label: 'Selected client only' }]} />
         <FilterSelect label="Type" value={kind} onChange={setKind} width={120} options={[{ value: 'case', label: 'Case' }, { value: 'alert', label: 'Alert' }]} />
-        <FilterSelect label="From" value={source} onChange={setSource} width={130} options={[{ value: 'playbook', label: 'Playbook' }, { value: 'manual', label: 'Manual' }]} />
+        <FilterSelect label="From" value={source} onChange={setSource} width={130} options={[{ value: 'playbook', label: 'Playbook' }, { value: 'auto', label: 'Automatic' }, { value: 'mdr', label: 'MDR' }, { value: 'manual', label: 'Manual' }]} />
         <FilterSelect label="Verdict" value={verdict} onChange={setVerdict} width={200} options={Object.entries(VERDICT_LABEL).map(([value, label]) => ({ value, label }))} />
       </FilterBar>
       <CustomTable columns={columns} data={rows} isLoading={isLoading} />
@@ -759,9 +827,10 @@ function AnalysesTab(props: { customerId: string; onRunQuery: (query: string) =>
 // ===== Page =====
 
 function SecopsPageInner(): ReactElement {
-  const { data: clients, isLoading } = useTiData<ISecopsClient[]>('/api/secops/client');
+  const { data: clients, isLoading } = useTiData<ISecopsClient[]>('/api/secops/client?scope=cases');
   const { run, isAction } = useTiAction();
   const [customerId, setCustomerId] = useState('');
+  const [via, setVia] = useState<SecopsViaChoice>('auto');
   const [tab, setTab] = useState(0);
   const [query, setQuery] = useState('');
   const [item, setItem] = useState<{ kind: 'case' | 'alert'; id: string } | null>(null);
@@ -779,6 +848,7 @@ function SecopsPageInner(): ReactElement {
     if (clients && !clients.length) setTab((current) => (current < 3 ? 3 : current));
   }, [clients]);
   const client = useMemo(() => (clients ?? []).find((c) => c.id === customerId) ?? null, [clients, customerId]);
+  const effective = resolveVia(via, client);
 
   const runQuery = (udm: string): void => {
     setItem(null);
@@ -787,7 +857,7 @@ function SecopsPageInner(): ReactElement {
   };
   const testConnection = async (): Promise<void> => {
     setTestError(null);
-    const response = await run<ISecopsTest>('post', `/api/secops/test/${customerId}`, {}, 'Connecting to Google SecOps...');
+    const response = await run<ISecopsTest>('post', `/api/secops/test/${customerId}`, { via }, 'Connecting to Google SecOps...');
     if (response.isSuccess && response.data) setTest(response.data);
     else setTestError(response.message);
   };
@@ -796,28 +866,44 @@ function SecopsPageInner(): ReactElement {
     <Box className="space-y-3">
       <TiBreadcrumbs items={['SecOps Cases & Alerts']} />
       <Box className="text-xs" sx={{ color: 'text.secondary' }}>
-        Read-only access to each client&apos;s Google SecOps through Google&apos;s SecOps MCP server,
-        using the client&apos;s connection in Admin &gt; AI Provider &gt; MCP Connectors. AgenticSOC does not change,
-        comment on or close cases and alerts.
+        Read-only access to each client&apos;s Google SecOps, through Google&apos;s SecOps MCP server (Admin &gt; AI Provider &gt;
+        MCP Connectors) or the Chronicle API with the client&apos;s service account key (Manage &gt; Customer, GET requests only).
+        Choose it in Source; Auto uses MCP when the client has it, else the API. Cases come from the SOAR API (GET only) for clients
+        mapped in Manage &gt; SOAR Connections, otherwise from MCP (the Chronicle API has no case reads). AgenticSOC does not
+        change, comment on or close cases and alerts.
       </Box>
       {isLoading ? <CircularProgress size={24} /> : null}
       {clients && clients.length === 0 ? (
         <Alert severity="info">
-          No customer has a Google SecOps MCP connection yet. Add one in Admin &gt; AI Provider
-          &gt; MCP Connectors (Google SecOps). Without it, a triage sent by a playbook uses only the data the
-          playbook sends (no raw log lookup or related-event search in SecOps).
+          No customer has a Chronicle service account key, a Google SecOps MCP connection or a SOAR mapping yet. Add the key in
+          Manage &gt; Customer (Chronicle), a connection in Admin &gt; AI Provider &gt; MCP Connectors (Google SecOps), or map the
+          client to its SOAR Environment in Manage &gt; SOAR Connections. Without it, a triage sent by a playbook uses only the data
+          the playbook sends (no raw log lookup or related-event search in SecOps).
         </Alert>
       ) : null}
       {clients ? (
         <>
           {clients.length ? (
           <FilterBar>
-            <TextField select size="small" label="Client" value={customerId} onChange={(event): void => { setCustomerId(event.target.value); setTest(null); setTestError(null); }} sx={{ minWidth: 260 }}>
+            <TextField select size="small" label="Client" value={customerId} onChange={(event): void => { setCustomerId(event.target.value); setVia('auto'); setTest(null); setTestError(null); }} sx={{ minWidth: 260 }}>
               {clients.map((c) => (
                 <MenuItem key={c.id} value={c.id}>
-                  {c.name} ({c.region})
+                  {c.name} ({[c.caseSource === 'soar' ? 'cases: SOAR API' : null, c.hasMcp === false ? null : 'MCP', c.hasApi ? 'API' : null, c.region || null].filter(Boolean).join(' · ')})
                 </MenuItem>
               ))}
+            </TextField>
+            <TextField
+              select
+              size="small"
+              label="Source"
+              value={via}
+              onChange={(event): void => { setVia(event.target.value as SecopsViaChoice); setTest(null); setTestError(null); }}
+              sx={{ minWidth: 220 }}
+              helperText={effective ? `Using ${VIA_LABEL[effective]}` : 'Not available for this client'}
+            >
+              <MenuItem value="auto">Auto</MenuItem>
+              <MenuItem value="mcp" disabled={client?.hasMcp === false}>SecOps MCP</MenuItem>
+              <MenuItem value="api" disabled={!client?.hasApi}>Chronicle API (GET only)</MenuItem>
             </TextField>
             <CustomButton label="Test connection" variant="outlined" fullWidth={false} startIcon={<TestIcon />} isLoading={isAction} handleAction={testConnection} />
           </FilterBar>
@@ -827,11 +913,19 @@ function SecopsPageInner(): ReactElement {
             <Alert severity="success" onClose={(): void => setTest(null)}>
               <Box className="space-y-1 text-sm">
                 <Box>
-                  Connected to <b>{test.endpoint}</b> - {test.toolCount} tool(s).
+                  {test.via === 'api' ? (
+                    <>
+                      Connected to the Chronicle API <b>{test.endpoint}</b> (read-only: GET requests only).
+                    </>
+                  ) : (
+                    <>
+                      Connected to <b>{test.endpoint}</b> - {test.toolCount} tool(s).
+                    </>
+                  )}
                 </Box>
                 <Box>
                   {Object.entries(test.operations).map(([op, tool]) => (
-                    <Chip key={op} size="small" className="mr-1 mb-1" color={tool ? 'success' : 'default'} variant={tool ? 'filled' : 'outlined'} label={`${op}: ${tool ?? 'not available'}`} />
+                    <Chip key={op} size="small" className="mr-1 mb-1" color={tool ? 'success' : 'default'} variant={tool ? 'filled' : 'outlined'} label={`${op}: ${tool ?? (test.via === 'api' ? (op === 'translateUdm' ? 'AI provider' : 'SOAR API / MCP only') : 'not available')}`} />
                   ))}
                 </Box>
               </Box>
@@ -850,11 +944,11 @@ function SecopsPageInner(): ReactElement {
             <PlaybookTab />
           ) : customerId ? (
             tab === 0 ? (
-              <CasesTab key={customerId} customerId={customerId} onOpen={(id): void => setItem({ kind: 'case', id })} />
+              <CasesTab key={`${customerId}:${via}`} customerId={customerId} via={via} onOpen={(id): void => setItem({ kind: 'case', id })} />
             ) : tab === 1 ? (
-              <AlertsTab key={customerId} customerId={customerId} onOpen={(id): void => setItem({ kind: 'alert', id })} />
+              <AlertsTab key={`${customerId}:${via}`} customerId={customerId} via={via} onOpen={(id): void => setItem({ kind: 'alert', id })} />
             ) : tab === 2 ? (
-              <UdmTab customerId={customerId} query={query} setQuery={setQuery} />
+              <UdmTab customerId={customerId} via={via} query={query} setQuery={setQuery} />
             ) : null
           ) : (
             <Alert severity="info">
@@ -863,13 +957,13 @@ function SecopsPageInner(): ReactElement {
                 : tab === 1
                   ? 'Alerts lists the SIEM alerts (detections) of the selected client, live from its Google SecOps.'
                   : 'UDM Search runs a UDM query in the selected client\'s Google SecOps and shows the events.'}{' '}
-              It needs a Google SecOps MCP connection for the client (Admin &gt; AI Provider &gt; MCP Connectors &gt; Google SecOps). No
-              client has one yet, so there is nothing to show. The same connection lets the AI triage read cases and alerts and search
-              related events.
+              It needs SecOps access for the client: a Chronicle service account key (Manage &gt; Customer) or a Google SecOps MCP
+              connection (Admin &gt; AI Provider &gt; MCP Connectors). No client has one yet, so there is nothing to show. The same
+              access lets the AI triage read alerts and search related events.
             </Alert>
           )}
           {item && customerId ? (
-            <ItemDialog customerId={customerId} kind={item.kind} id={item.id} onClose={(): void => setItem(null)} onRunQuery={runQuery} />
+            <ItemDialog customerId={customerId} via={via} kind={item.kind} id={item.id} onClose={(): void => setItem(null)} onRunQuery={runQuery} />
           ) : null}
         </>
       ) : null}

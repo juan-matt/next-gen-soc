@@ -1,25 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 172 64" role="img" aria-label="AISOC Next Gen">
-  <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#dd7c06"/>
-      <stop offset="1" stop-color="#711d42"/>
-    </linearGradient>
-  </defs>
-  <!-- Shield -->
-  <path d="M28 3 L51 11 V30 C51 45 41 56 28 61 C15 56 5 45 5 30 V11 Z" fill="url(#g)"/>
-  <!-- Neural nodes -->
-  <g stroke="#fff" stroke-width="2.2" stroke-linecap="round" fill="none" opacity="0.95">
-    <path d="M18 24 L28 18 L38 24 M18 24 L28 34 L38 24 M28 18 V34 M28 34 L22 44 M28 34 L34 44"/>
-  </g>
-  <g fill="#fff">
-    <circle cx="28" cy="18" r="3.2"/>
-    <circle cx="18" cy="24" r="3.2"/>
-    <circle cx="38" cy="24" r="3.2"/>
-    <circle cx="28" cy="34" r="3.6"/>
-    <circle cx="22" cy="44" r="2.8"/>
-    <circle cx="34" cy="44" r="2.8"/>
-  </g>
-  <!-- Wordmark -->
-  <text x="60" y="36" font-family="Inter, 'Segoe UI', Roboto, Arial, sans-serif" font-size="27" font-weight="800" letter-spacing="0.5" fill="#373737">AI<tspan fill="#711d42">SOC</tspan></text>
-  <text x="61" y="52" font-family="Inter, 'Segoe UI', Roboto, Arial, sans-serif" font-size="10.5" font-weight="700" letter-spacing="3.2" fill="#dd7c06">NEXT GEN</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 48" role="img" aria-label="AgenticSOC">
+  <rect x="2" y="6" width="36" height="36" rx="9" fill="#0F766E" fill-opacity="0.12" stroke="#0F766E" stroke-width="1.8"/>
+  <path d="M9 26h5l3.5-8.5 5 15.5 3.5-7h5" fill="none" stroke="#0F766E" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="48" y="32" font-family="'Space Grotesk', Inter, 'Segoe UI', Arial, sans-serif" font-size="22" font-weight="700" fill="#0F172A">Agentic<tspan fill="#0F766E">SOC</tspan></text>
 </svg>

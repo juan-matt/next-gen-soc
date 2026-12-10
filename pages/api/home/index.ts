@@ -3,9 +3,49 @@ import { apiHandler } from '@/utils/api-handler';
 import { tenantSummaries } from '@/utils/ingestion-sla';
 import prisma from '@/utils/prisma';
 import { parseJsonArray } from '@/utils/threat-intel';
+import { getJiraConfig } from '@/utils/integrations';
+import { first, jiraDate, searchJira } from '@/utils/soc-sync';
 
 // Home dashboard. Each section is only built when the user may see that data.
 const DAY = 86_400_000;
+
+interface IHomeTickets {
+  source: 'jira' | 'records';
+  open: number;
+  last7d: number;
+  latest: { id: string; jiraTicketKey: string; jiraSummary: string; jiraStatus: string; soarEnvironment: string; jiraCreatedAt: string | Date }[];
+}
+
+// Open Jira tickets of the last 30 days, read live like Other > All Tickets
+// (search only). Cached for 2 minutes so the home page stays quick.
+let jiraCache: { at: number; value: IHomeTickets } | null = null;
+const jiraTickets = async (): Promise<IHomeTickets | null> => {
+  if (jiraCache && Date.now() - jiraCache.at < 120_000) return jiraCache.value;
+  if (!(await getJiraConfig())) return null;
+  const fields = ['summary', 'status', 'project', 'created'];
+  const [open, recent] = await Promise.all([
+    searchJira('statusCategory != Done AND created >= -30d ORDER BY created DESC', fields, 500),
+    searchJira('created >= -7d ORDER BY created DESC', ['created'], 1000)
+  ]);
+  const value: IHomeTickets = {
+    source: 'jira',
+    open: open.length,
+    last7d: recent.length,
+    latest: open.slice(0, 5).map((issue) => {
+      const project = issue.fields.project as { key?: string; name?: string } | undefined;
+      return {
+        id: issue.key,
+        jiraTicketKey: issue.key,
+        jiraSummary: String(issue.fields.summary ?? ''),
+        jiraStatus: first(issue.fields.status) ?? '',
+        soarEnvironment: project?.name ?? project?.key ?? '',
+        jiraCreatedAt: jiraDate(issue.fields.created) ?? ''
+      };
+    })
+  };
+  jiraCache = { at: Date.now(), value };
+  return value;
+};
 
 export default apiHandler({
   GET: async (_req, res, session) => {
@@ -106,8 +146,14 @@ export default apiHandler({
             prisma.detailRules.count({ where: { deletedAt: null, isPendingDeployment: true } })
           ]).then(([useCases, rules, live, pending]) => ({ useCases, rules, live, pending }))
         : null,
-      // Ticket records (SOAR case + Jira).
-      can('ticket-checking.view')
+      // Tickets: live from Jira (All Tickets), else the ticket records (SOAR case + Jira).
+      (can('all-tickets.view')
+        ? jiraTickets().catch((error: unknown) => {
+            console.error('[home] Jira tickets:', error instanceof Error ? error.message : error);
+            return null;
+          })
+        : Promise.resolve(null)
+      ).then(async (fromJira): Promise<IHomeTickets | null> => fromJira ?? (can('ticket-checking.view')
         ? Promise.all([
             prisma.ticketRecords.count({ where: { deletedAt: null, isClosed: false } }),
             prisma.ticketRecords.count({ where: { deletedAt: null, jiraCreatedAt: { gte: since7d } } }),
@@ -117,8 +163,8 @@ export default apiHandler({
               orderBy: { jiraCreatedAt: 'desc' },
               take: 5
             })
-          ]).then(([open, last7d, latest]) => ({ open, last7d, latest }))
-        : null,
+          ]).then(([open, last7d, latest]) => ({ source: 'records' as const, open, last7d, latest }))
+        : null)),
       // Google SecOps MCP connections.
       can('secops.view')
         ? prisma.secopsMcpConnections

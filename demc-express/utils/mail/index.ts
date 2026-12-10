@@ -10,7 +10,7 @@ interface GraphMailMessage {
 }
 
 export const titleStyle: string =
-  'color: #de7c00; padding: 12px 0 15px 0; font-family: Arial, sans-serif; font-size: 16px; font-weight: bold;';
+  'color: #0F766E; padding: 12px 0 15px 0; font-family: Arial, sans-serif; font-size: 16px; font-weight: bold;';
 export const subTitleStyle: string =
   'color: #374151; padding: 5px 0 10px 0; font-family: Arial, sans-serif; font-size: 13px;';
 export const thStyle: string =

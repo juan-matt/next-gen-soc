@@ -3,6 +3,7 @@ import prisma from '@/utils/prisma';
 import { assetSla, tenantSummaries, windowDays } from '@/utils/ingestion-sla';
 import { fetchSecopsItem } from '@/utils/secops-jobs';
 import { callSecops, findList, getSecopsTarget, runUdmSearch } from '@/utils/secops-mcp';
+import { listClientCases } from '@/utils/soar-api';
 import { listHunts } from '@/utils/threat-hunt-api';
 import {
   getArticleDetail,
@@ -549,21 +550,19 @@ export const CHAT_TOOLS: IChatTool[] = [
     description: "List cases in a client's Google SecOps (SOAR), newest first.",
     params: {
       client: { type: 'string', description: 'Client name or code', required: true },
-      filter: { type: 'string', description: "SecOps case filter, e.g. Priority='PRIORITY_CRITICAL' AND Status='OPENED' (optional)" },
+      filter: { type: 'string', description: "SecOps case filter, e.g. Priority='PRIORITY_CRITICAL' AND Status='OPENED' (optional; ignored for clients read through the SOAR API)" },
       pageSize: { type: 'number', description: 'Max cases (default 50, max 200)' }
     },
     permissions: ['secops.view'],
     run: async (args) => {
       const client = await resolveClient(str(args, 'client'));
-      const result = await callSecops(await getSecopsTarget(client.id), 'listCases', {
-        pageSize: num(args, 'pageSize', 50, 1, 200),
-        orderBy: 'CreateTime desc',
-        filter: str(args, 'filter') || undefined
-      });
-      return findList(result, ['cases', 'caseList', 'items']).map((c) => ({
+      // SOAR API (GET) when the client is mapped in Manage > SOAR Connections, else the MCP connection.
+      const { cases } = await listClientCases(client.id, num(args, 'pageSize', 50, 1, 200), str(args, 'filter') || undefined);
+      return cases.map((c) => ({
         id: String(c.id ?? String(c.name ?? '').split('/').pop()),
         title: c.displayName,
         priority: c.priority,
+        environment: c.environment ?? null,
         stage: c.stage,
         status: c.status,
         assignee: c.assignee,
@@ -789,7 +788,7 @@ export const CHAT_TOOLS: IChatTool[] = [
     name: 'lookup_indicator',
     label: 'Checking an IP / domain / URL / CVE',
     description:
-      'Enrich one IP address, domain, URL or CVE id: AgenticSOC threat feeds (CISA KEV, botnet C2, Spamhaus DROP, blocklists, Tor exits, phishing URLs), AgenticSOC threat intel IOCs, and (deep) ISP, ASN, country, open ports, CVEs (Shodan InternetDB), scanner status (GreyNoise), attack reports (SANS ISC), DNS, domain registration date (RDAP) and certificates (crt.sh). A domain or URL is pivoted to its IP. It does NOT query AbuseIPDB (API quota): tell the user to check AbuseIPDB manually in Other > AbuseIPDB. Private IPs are never sent outside. Defanged input (hxxp, [.]) is fine.',
+      'Enrich one IP address, domain, URL or CVE id: AgenticSOC threat feeds (CISA KEV, botnet C2, Spamhaus DROP, blocklists, Tor exits, phishing URLs), AgenticSOC threat intel IOCs, and (deep) ISP, ASN, country, open ports, CVEs (Shodan InternetDB), scanner status (GreyNoise), attack reports (SANS ISC), DNS, domain registration date (RDAP) and certificates (crt.sh). A domain or URL is pivoted to its IP. It does NOT query AbuseIPDB (API quota): tell the user to check AbuseIPDB manually in Other > IOC Check. Private IPs are never sent outside. Defanged input (hxxp, [.]) is fine.',
     params: {
       value: { type: 'string', description: 'IP address, domain, URL or CVE id', required: true },
       deep: { type: 'boolean', description: 'Also ask the public enrichment services (ISP, country, ports...). Default true; false = local AgenticSOC data only, nothing sent outside.' }
@@ -805,7 +804,7 @@ export const CHAT_TOOLS: IChatTool[] = [
         verdict: r.verdict,
         riskScore: r.score,
         summary: r.summary,
-        notChecked: 'AbuseIPDB was not queried (API quota). Check it manually in Other > AbuseIPDB.',
+        notChecked: 'AbuseIPDB was not queried (API quota). Check it manually in Other > IOC Check.',
         tags: r.tags,
         resolvedIp: r.primaryIp,
         geo: r.geo,
@@ -822,7 +821,7 @@ export const CHAT_TOOLS: IChatTool[] = [
           link: m.link
         })),
         mitre: r.mitre.map((m) => ({ id: m.id, name: m.name, tactic: m.tactic, why: m.reason, defense: m.defense })),
-        fullReport: `/demc/other/abuseipdb?q=${encodeURIComponent(r.value)}&mode=${r.mode}`
+        fullReport: `/demc/other/ioc-check?q=${encodeURIComponent(r.value)}&mode=${r.mode}`
       };
     }
   },

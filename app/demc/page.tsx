@@ -55,6 +55,7 @@ interface IHome {
   } | null;
   detection: { useCases: number; rules: number; live: number; pending: number } | null;
   tickets: {
+    source?: 'jira' | 'records';
     open: number;
     last7d: number;
     latest: { id: string; jiraTicketKey: string; jiraSummary: string; jiraStatus: string; soarEnvironment: string; jiraCreatedAt: string }[];
@@ -211,6 +212,8 @@ export default function HomePage(): ReactElement {
   const hunts = data?.hunts;
   const det = data?.detection;
   const tickets = data?.tickets;
+  // Open tickets always lead to Other > All Tickets (live Jira list).
+  const ticketsHref = '/demc/other/all-tickets';
   // Greeting and date use the browser clock, set after mount (no hydration mismatch).
   const [now, setNow] = useState<{ hello: string; date: string } | null>(null);
   useEffect((): void => {
@@ -234,7 +237,7 @@ export default function HomePage(): ReactElement {
       {isLoading ? <LinearProgress color="secondary" /> : null}
       {data?.canChat ? <AskBar /> : null}
 
-      <Box className="grid gap-3" sx={{ gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))' }}>
+      <Box className="grid gap-3" sx={{ gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))' }}>
         {ing ? (
           <>
             <Kpi
@@ -272,7 +275,12 @@ export default function HomePage(): ReactElement {
           />
         ) : null}
         {tickets ? (
-          <Kpi label="Open tickets" href="/demc/other/ticket-checking" value={tickets.open} hint={t('{count} created in 7 days', { count: tickets.last7d })} />
+          <Kpi
+            label="Open tickets"
+            href={ticketsHref}
+            value={tickets.open}
+            hint={`${t('{count} created in 7 days', { count: tickets.last7d })}${tickets.source === 'jira' ? ` · ${t('open, last 30 days')}` : ''}`}
+          />
         ) : null}
         {det ? (
           <Kpi
@@ -363,9 +371,9 @@ export default function HomePage(): ReactElement {
           </Panel>
         ) : null}
         {tickets ? (
-          <Panel title="Open tickets" href="/demc/other/ticket-checking" isEmpty={!tickets.latest.length} empty="No open tickets.">
+          <Panel title="Open tickets" href={ticketsHref} isEmpty={!tickets.latest.length} empty="No open tickets.">
             {tickets.latest.map((x) => (
-              <Row key={x.id} href="/demc/other/ticket-checking">
+              <Row key={x.id} href={ticketsHref}>
                 <Box className="w-24 shrink-0 font-mono text-xs">{x.jiraTicketKey}</Box>
                 <Box className="min-w-0 flex-1">
                   <Box className="truncate">{x.jiraSummary}</Box>

@@ -4,7 +4,13 @@ import { FilterBar, FilterSelect, SearchField } from '@/components/threat-intel/
 import {
   actionLabel,
   actorMispText,
+  agentSteps,
+  BASIS_LABEL,
+  basisOf,
   COVERAGE_LABEL,
+  IAgentStep,
+  INSIDE_OUT_LABEL,
+  isInsideOutSource,
   IThreatProfile,
   ITechniqueCoverage,
   Level,
@@ -27,6 +33,7 @@ import {
   TableRow
 } from '@mui/material';
 import RuleDraftDialog, { IRuleDraftPreset } from '@/components/use-case/RuleDraftDialog';
+import AttackMapView from '@/components/threat-intel/AttackMapView';
 import useSession from '@/contexts/ContextSession';
 import { IRuleDraft } from '@/hooks/useRuleDraft';
 import { useTiData } from '@/hooks/useThreatIntel';
@@ -34,12 +41,14 @@ import Link from 'next/link';
 import { ReactElement, ReactNode, useMemo, useState } from 'react';
 
 // Renders a Cyber Threat Profile (format v2) like the MSSP's Word template:
-// executive summary, then numbered sections, split over seven tabs.
+// executive summary, then numbered sections, split over eight tabs (with the
+// attack map).
 
 export const PROFILE_TABS = [
   'Summary',
   'Organisation',
   'Threats',
+  'Attack map',
   'Coverage',
   'Priorities',
   'Workshop',
@@ -159,6 +168,10 @@ export default function ThreatProfileView(props: {
                 <a href={url} target="_blank" rel="noopener noreferrer" className="hover:underline">
                   {title}
                 </a>
+              ) : isInsideOutSource(title) ? (
+                <Box component="span" sx={{ color: 'secondary.main', fontWeight: 600 }}>
+                  {title}
+                </Box>
               ) : (
                 title
               )}
@@ -171,16 +184,18 @@ export default function ThreatProfileView(props: {
 
   switch (props.tab) {
     case 0:
-      return <SummaryTab profile={p} />;
+      return <SummaryTab profile={p} Sources={Sources} />;
     case 1:
       return <OrganisationTab profile={p} Sources={Sources} />;
     case 2:
       return <ThreatsTab profile={p} Sources={Sources} />;
     case 3:
-      return <CoverageTab profile={p} modelId={props.modelId} customerId={props.customerId ?? null} />;
+      return <AttackMapView profile={p} />;
     case 4:
-      return <PrioritiesTab profile={p} />;
+      return <CoverageTab profile={p} modelId={props.modelId} customerId={props.customerId ?? null} />;
     case 5:
+      return <PrioritiesTab profile={p} Sources={Sources} />;
+    case 6:
       return <WorkshopTab profile={p} />;
     default:
       return <SourcesTab profile={p} />;
@@ -189,9 +204,82 @@ export default function ThreatProfileView(props: {
 
 type SourcesComponent = (props: { items: string[] }) => ReactElement;
 
-function SummaryTab({ profile: p }: { profile: IThreatProfile }): ReactElement {
+const STEP_COLOR: Record<IAgentStep['status'], string> = { done: 'success.main', skipped: 'text.disabled', unavailable: 'warning.main', failed: 'error.main' };
+const PHASES: [IAgentStep['phase'], string, string][] = [
+  ['outside-in', '1. Outside-in', 'What the world shows about the organisation'],
+  ['inside-out', '2. Inside-out', "What the client's own environment shows"],
+  ['assessment', '3. Assessment', 'Checked against what the SOC runs today']
+];
+
+// Every sourced row: how many rest on outside-in, inside-out or both.
+const basisCounts = (p: IThreatProfile): Record<string, number> => {
+  const rows = [
+    ...p.organisation.attributes,
+    ...(p.insideOut?.items ?? []),
+    ...p.crownJewels.items,
+    ...p.attackSurface.items,
+    ...p.landscape.sector,
+    ...p.landscape.region,
+    ...p.landscape.peerIncidents,
+    ...p.actors.items,
+    ...p.scenarios.items,
+    ...p.useCases.items
+  ];
+  const counts: Record<string, number> = {};
+  for (const r of rows) {
+    const b = basisOf((r as { sources?: string[] }).sources);
+    counts[b] = (counts[b] ?? 0) + 1;
+  }
+  return counts;
+};
+
+function AgentPanel({ profile: p }: { profile: IThreatProfile }): ReactElement {
+  const steps = agentSteps(p);
+  const counts = basisCounts(p);
+  return (
+    <Paper variant="outlined" className="mb-4 p-3" sx={{ borderRadius: 3 }}>
+      <Box className="mb-2 text-sm font-semibold">How the Threat Profiling Agent built this profile</Box>
+      <Box className="grid gap-3 md:grid-cols-3">
+        {PHASES.map(([phase, title, sub]) => (
+          <Box key={phase}>
+            <Box className="text-sm font-bold">{title}</Box>
+            <Box className="mb-1 text-xs" sx={{ color: 'text.secondary' }}>
+              {sub}
+            </Box>
+            {steps
+              .filter((s) => s.phase === phase)
+              .map((s) => (
+                <Box key={s.label} className="flex gap-1.5 py-0.5 text-xs">
+                  <Box component="span" sx={{ color: STEP_COLOR[s.status], fontWeight: 700 }}>
+                    {s.status === 'done' ? '✓' : s.status === 'failed' ? '✕' : '–'}
+                  </Box>
+                  <Box>
+                    <b>{s.label}</b>
+                    <Box component="span" sx={{ color: 'text.secondary' }}>
+                      : {s.detail}
+                    </Box>
+                  </Box>
+                </Box>
+              ))}
+          </Box>
+        ))}
+      </Box>
+      <Box className="mt-2 flex flex-wrap gap-1 text-xs">
+        <Box sx={{ color: 'text.secondary' }} className="mr-1 self-center">
+          Findings by basis:
+        </Box>
+        {(['outside-in', 'inside-out', 'both', 'assessment'] as const).map((b) => (
+          <Chip key={b} size="small" variant="outlined" color={b === 'inside-out' ? 'secondary' : 'default'} label={`${BASIS_LABEL[b]}: ${counts[b] ?? 0}`} />
+        ))}
+      </Box>
+    </Paper>
+  );
+}
+
+function SummaryTab({ profile: p, Sources }: { profile: IThreatProfile; Sources: SourcesComponent }): ReactElement {
   return (
     <Box>
+      <AgentPanel profile={p} />
       <H2>Executive summary</H2>
       <Box className="mb-3 text-sm leading-relaxed">
         <b>Overall threat level: </b>
@@ -211,6 +299,17 @@ function SummaryTab({ profile: p }: { profile: IThreatProfile }): ReactElement {
       />
       <H3>Headline monitoring priorities</H3>
       <Bullets items={p.summary.monitoringPriorities} />
+      {p.insideOut ? (
+        <>
+          <H3>Inside-out findings</H3>
+          <P>{p.insideOut.intro}</P>
+          <DataTable
+            headers={['Finding', 'What it means for the threat profile', 'Evidence']}
+            widths={[300, 300, 150]}
+            rows={p.insideOut.items.map((f) => [f.finding, f.implication, <Sources key="s" items={f.sources} />])}
+          />
+        </>
+      ) : null}
       <Box className="mt-4 grid grid-cols-2 gap-2 md:grid-cols-4">
         <Stat label="Scenarios" value={p.scenarios.items.length} />
         <Stat label="Threat actors" value={p.actors.items.length} />
@@ -393,8 +492,8 @@ function ThreatsTab({
       <H2>6. Priority threat scenarios</H2>
       <P>{p.scenarios.intro}</P>
       <DataTable
-        headers={['ID', 'Scenario', 'Crown jewels hit', 'Key MITRE ATT&CK techniques', 'Likelihood', 'Impact', 'Rating']}
-        widths={[45, 340, 110, 170, 80, 60, 80]}
+        headers={['ID', 'Scenario', 'Crown jewels hit', 'Key MITRE ATT&CK techniques', 'Likelihood', 'Impact', 'Rating', 'Source']}
+        widths={[45, 340, 110, 170, 80, 60, 80, 150]}
         rows={scenarios.map((s) => [
           <b key="id">{s.id}</b>,
           s.scenario,
@@ -404,7 +503,8 @@ function ThreatsTab({
           </Box>,
           s.likelihood,
           s.impact,
-          <LevelChip key="r" level={s.rating} />
+          <LevelChip key="r" level={s.rating} />,
+          <Sources key="s" items={s.sources ?? []} />
         ])}
       />
     </Box>
@@ -553,7 +653,7 @@ function CoverageTab({
   );
 }
 
-function PrioritiesTab({ profile: p }: { profile: IThreatProfile }): ReactElement {
+function PrioritiesTab({ profile: p, Sources }: { profile: IThreatProfile; Sources: SourcesComponent }): ReactElement {
   const [search, setSearch] = useState('');
   const [wave, setWave] = useState('');
   const [logStatus, setLogStatus] = useState('');
@@ -588,8 +688,8 @@ function PrioritiesTab({ profile: p }: { profile: IThreatProfile }): ReactElemen
       </FilterBar>
       <Box className="mt-2">
         <DataTable
-          headers={['#', 'Detection use case', 'Scenarios', 'Primary log sources', 'Logs we receive', 'Wave']}
-          widths={[45, 280, 100, 200, 240, 50]}
+          headers={['#', 'Detection use case', 'Scenarios', 'Primary log sources', 'Logs we receive', 'Wave', 'Source']}
+          widths={[45, 280, 100, 200, 240, 50, 140]}
           rows={rows.map((u) => {
             const status = p.useCaseStatus[u.id] ?? 'unknown';
             return [
@@ -610,7 +710,8 @@ function PrioritiesTab({ profile: p }: { profile: IThreatProfile }): ReactElemen
                   </Box>
                 ) : null}
               </Box>,
-              <b key="w">{u.wave}</b>
+              <b key="w">{u.wave}</b>,
+              <Sources key="s" items={u.sources ?? []} />
             ];
           })}
         />
@@ -652,6 +753,36 @@ function SourcesTab({ profile: p }: { profile: IThreatProfile }): ReactElement {
           : 'The web was not searched for this draft.'}
       </P>
       {p.meta.filesUsed?.length ? <P>Files used: {p.meta.filesUsed.join(', ')}</P> : null}
+      <H3>Inside-out evidence</H3>
+      {p.evidence ? (
+        <>
+          <P>
+            Read from AgenticSOC&apos;s own data{p.evidence.customer ? ` for ${p.evidence.customer}` : ''} on {p.evidence.gatheredAt.slice(0, 10)} (incidents: last {p.evidence.periodDays} days). Only
+            counts, product names, log types, use case and rule names were given to the AI; no hostnames, IP addresses or incident details. Jira and SecOps were not called.
+          </P>
+          <Box className="mb-3 grid gap-2 md:grid-cols-2">
+            {p.evidence.areas.map((a) => (
+              <Paper key={a.key} variant="outlined" className="p-2 text-sm">
+                <Box className="flex items-center gap-2 font-semibold">
+                  {INSIDE_OUT_LABEL[a.key]}
+                  {!a.available ? <Chip size="small" label="No data" sx={{ height: 18, fontSize: 11 }} /> : null}
+                </Box>
+                <Box className="text-xs" sx={{ color: 'secondary.main' }}>
+                  Cited as &quot;{a.source}&quot;
+                </Box>
+                <Box component="ul" className="mt-1 list-disc pl-5 text-xs">
+                  {a.facts.map((f, i) => (
+                    <li key={i}>{f}</li>
+                  ))}
+                </Box>
+              </Paper>
+            ))}
+          </Box>
+        </>
+      ) : (
+        <P>This version was drafted before inside-out profiling. Refine the threat model to add the client&apos;s own data.</P>
+      )}
+      <H3>Outside-in sources</H3>
       <FilterBar>
         <SearchField value={search} onChange={setSearch} placeholder="Title or URL" />
       </FilterBar>

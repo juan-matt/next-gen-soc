@@ -11,17 +11,11 @@ import {
   startThreatModel
 } from '@/utils/threat-intel';
 import { isProfileV2 } from '@/utils/threat-profile-types';
-import formidable from 'formidable';
-import fs from 'fs';
+import { isDemoMode } from '@/utils/demo';
+import { DEMO_PRESET_KEY } from '@/utils/demo-threat-model';
+import { one, parseThreatModelUpload } from '@/utils/threat-model-upload';
 
 export const config = { api: { bodyParser: false } };
-
-const MAX_FILES = 10;
-const MAX_TOTAL_BYTES = 8 * 1024 * 1024;
-const ALLOWED_EXT = /\.(pdf|png|jpe?g|gif|webp|txt|md|csv|json|xml|ya?ml|log|drawio|svg|html?)$/i;
-
-const one = (value: string | string[] | undefined): string =>
-  (Array.isArray(value) ? value[0] : value ?? '').trim();
 
 export default apiHandler({
   GET: async (_req, res) => {
@@ -43,14 +37,19 @@ export default apiHandler({
           error: true,
           startedAt: true,
           finishedAt: true,
-          createdAt: true
+          createdAt: true,
+          rootId: true,
+          version: true
         },
         where: { deletedAt: null },
         orderBy: { createdAt: 'desc' }
       }),
       clientNameMap()
     ]);
-    const data = rows.map(({ files, result, ...row }) => {
+    // One row per threat model: its latest version.
+    const latest = new Map<string, number>();
+    for (const r of rows) latest.set(r.rootId ?? r.id, Math.max(latest.get(r.rootId ?? r.id) ?? 0, r.version));
+    const data = rows.filter((r) => latest.get(r.rootId ?? r.id) === r.version).map(({ files, result, ...row }) => {
       const parsed = parseJsonObject<unknown>(result);
       const profile = isProfileV2(parsed) ? parsed : null;
       return {
@@ -65,23 +64,7 @@ export default apiHandler({
     res.status(200).json({ isSuccess: true, message: `Found ${data.length} threat model(s).`, data });
   },
   POST: async (req, res, session) => {
-    await requireLlm();
-    const form = formidable({
-      maxFiles: MAX_FILES,
-      maxFileSize: MAX_TOTAL_BYTES,
-      maxTotalFileSize: MAX_TOTAL_BYTES,
-      allowEmptyFiles: false
-    });
-    let fields: formidable.Fields;
-    let files: formidable.Files;
-    try {
-      [fields, files] = await form.parse(req);
-    } catch (error) {
-      throw new ApiError(
-        400,
-        `Upload rejected: ${error instanceof Error ? error.message : 'invalid form'} (max ${MAX_FILES} files, 8 MB in total).`
-      );
-    }
+    const { fields, files: stored } = await parseThreatModelUpload(req);
 
     const company = one(fields.company);
     const website = one(fields.website);
@@ -98,24 +81,8 @@ export default apiHandler({
     const customerId = compareLogs ? await validCustomerId(one(fields.customerId)) : null;
     if (compareLogs && !customerId) throw new ApiError(400, 'Choose the client whose logs to compare with.');
 
-    const stored: IStoredFile[] = [];
-    for (const file of Object.values(files).flat()) {
-      if (!file) continue;
-      const name = (file.originalFilename ?? 'file').replace(/[^\w.\- ()]/g, '_').slice(0, 150);
-      try {
-        if (!ALLOWED_EXT.test(name)) {
-          throw new ApiError(400, `File type not supported: ${name}. Use PDF, images or text files.`);
-        }
-        stored.push({
-          name,
-          type: file.mimetype ?? 'application/octet-stream',
-          size: file.size,
-          data: (await fs.promises.readFile(file.filepath)).toString('base64')
-        });
-      } finally {
-        await fs.promises.unlink(file.filepath).catch(() => undefined);
-      }
-    }
+    const demoPreset = isDemoMode() && one(fields.demoPreset) === DEMO_PRESET_KEY ? DEMO_PRESET_KEY : null;
+    if (!demoPreset) await requireLlm();
 
     const model = await prisma.tiThreatModels.create({
       data: {
@@ -128,6 +95,7 @@ export default apiHandler({
         compareLogs,
         customerId,
         files: JSON.stringify(stored),
+        demoPreset,
         createdById: session.id
       }
     });

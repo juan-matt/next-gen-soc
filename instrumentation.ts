@@ -4,6 +4,9 @@
 // page open.
 export async function register(): Promise<void> {
   if (process.env.NEXT_RUNTIME !== 'nodejs') return;
+  // Keep API keys and tokens out of the logs (HTTP client errors carry request headers).
+  const { installLogRedaction } = await import('@/utils/log-redact');
+  installLogRedaction();
   // Demo container (Other > Demo Environment): sample data only, so no SOC
   // Metrics sync; the public threat feeds still sync.
   const demo = process.env.DEMO_MODE === 'true';
@@ -27,4 +30,17 @@ export async function register(): Promise<void> {
   };
   setTimeout(feedTick, 90_000);
   setInterval(feedTick, 10 * 60_000);
+
+  // Automatic AI triage (SecOps > Playbook > Run mode): off (manual) by default;
+  // when on, new alerts / cases are checked at the interval set there.
+  if (!demo) {
+    const { runTriageAuto } = await import('@/utils/triage-auto');
+    const triageTick = (): void => {
+      runTriageAuto().catch((error: unknown) => {
+        console.error('[triage-auto] check failed:', error instanceof Error ? error.message : error);
+      });
+    };
+    setTimeout(triageTick, 120_000);
+    setInterval(triageTick, 60_000);
+  }
 }

@@ -115,6 +115,24 @@ export default function AdminAuditLogPage(): ReactElement {
       },
       {
         type: 'string',
+        field: 'action',
+        headerName: 'Event',
+        minWidth: 190,
+        renderCell: (
+          params: GridRenderCellParams<IAuditLog, string>
+        ): ReactElement | null =>
+          params.row.action ? (
+            <Chip label={params.row.action} size="small" variant="outlined" color="secondary" />
+          ) : null
+      },
+      {
+        type: 'string',
+        field: 'detail',
+        headerName: 'Event Detail',
+        minWidth: 350
+      },
+      {
+        type: 'string',
         field: 'ipAddress',
         headerName: 'IP Address',
         minWidth: 130

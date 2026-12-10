@@ -1,5 +1,6 @@
 import { CHAT_TOOLS, IChatTool, ToolError, toolsForUser } from '@/utils/ai-chat-tools';
 import { ApiError } from '@/utils/api-handler';
+import { auditEvent, IAuditMeta, metaOf, shortArgs } from '@/utils/audit-event';
 import { isDemoMode } from '@/utils/demo';
 import { decrypt, encrypt } from '@/utils/encryption';
 import prisma from '@/utils/prisma';
@@ -185,6 +186,14 @@ export const registerClient = async (body: Record<string, unknown>, ip: string |
   await prisma.mcpOauthClients.create({
     data: { id: clientId, name, redirectUris: JSON.stringify(redirectUris), secretHash: secret ? sha256(secret) : null }
   });
+  await auditEvent({
+    action: 'mcp.client.registered',
+    path: '/oauth/register',
+    method: 'POST',
+    statusCode: 201,
+    meta: { ip },
+    detail: { clientId, client: name, redirectHosts: [...new Set(redirectUris.map((u) => new URL(u).host))], authMethod: method }
+  });
   return {
     client_id: clientId,
     client_id_issued_at: Math.floor(Date.now() / 1000),
@@ -288,8 +297,19 @@ export const describeRequest = async (raw: unknown, userId: string) => {
   };
 };
 
-export const decideRequest = async (raw: unknown, userId: string, approve: boolean): Promise<string> => {
+export const decideRequest = async (raw: unknown, userId: string, approve: boolean, meta?: IAuditMeta): Promise<string> => {
   const request = readRequest(raw);
+  if (!approve) {
+    const declined = await getClient(request.clientId);
+    await auditEvent({
+      action: 'mcp.access.declined',
+      userId,
+      meta,
+      path: '/api/mcp-admin/approve',
+      method: 'POST',
+      detail: { clientId: request.clientId, client: declined?.name ?? null, redirectHost: hostOf(request.redirectUri) }
+    });
+  }
   if (!approve) return withParams(request.redirectUri, { error: 'access_denied', error_description: 'The user declined.', state: request.state, iss: origin() });
   if (!(await getMcpSettings()).enabled) throw new ApiError(400, 'The AgenticSOC MCP server is turned off.');
   if (!(await canUse(userId))) throw new ApiError(403, `You need the ${MCP_USE_PERMISSION} permission to connect an AI app.`);
@@ -308,10 +328,27 @@ export const decideRequest = async (raw: unknown, userId: string, approve: boole
       expiresAt: new Date(Date.now() + CODE_SECONDS * 1000)
     }
   });
+  await auditEvent({
+    action: 'mcp.access.approved',
+    userId,
+    meta,
+    path: '/api/mcp-admin/approve',
+    method: 'POST',
+    statusCode: 200,
+    detail: { clientId: client.id, client: client.name, scope: request.scope, redirectHost: hostOf(request.redirectUri) }
+  });
   return withParams(request.redirectUri, { code, state: request.state, iss: origin() });
 };
 
 // ===== OAuth: token, revoke =====
+
+const hostOf = (uri: string): string | null => {
+  try {
+    return new URL(uri).host;
+  } catch {
+    return null;
+  }
+};
 
 const clientCredentials = (req: NextApiRequest, body: Record<string, unknown>): { id: string | null; secret: string | null } => {
   const auth = req.headers.authorization;
@@ -335,7 +372,7 @@ const authenticateClient = async (req: NextApiRequest, body: Record<string, unkn
   return client;
 };
 
-const issueTokens = async (clientId: string, userId: string, scope: string, grantId?: string) => {
+const issueTokens = async (clientId: string, userId: string, scope: string, grantId?: string, meta?: IAuditMeta, clientName?: string) => {
   const access = token('demc_mcp_at_');
   const refresh = token('demc_mcp_rt_');
   const row = await prisma.mcpOauthTokens.create({
@@ -351,12 +388,40 @@ const issueTokens = async (clientId: string, userId: string, scope: string, gran
     }
   });
   if (!grantId) await prisma.mcpOauthTokens.update({ where: { id: row.id }, data: { grantId: row.id } });
+  await auditEvent({
+    action: grantId ? 'mcp.token.refreshed' : 'mcp.token.issued',
+    userId,
+    meta,
+    path: '/oauth/token',
+    method: 'POST',
+    statusCode: 200,
+    detail: { clientId, client: clientName ?? null, grantId: grantId ?? row.id, scope }
+  });
   await prisma.mcpOauthClients.update({ where: { id: clientId }, data: { lastUsedAt: new Date() } }).catch(() => undefined);
   return { access_token: access, token_type: 'Bearer', expires_in: ACCESS_SECONDS, refresh_token: refresh, scope };
 };
 
 export const exchangeToken = async (req: NextApiRequest) => {
+  const meta = metaOf(req);
   const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+  try {
+    return await exchangeTokenInner(req, body, meta);
+  } catch (error) {
+    if (error instanceof OAuthError) {
+      await auditEvent({
+        action: 'mcp.token.refused',
+        meta,
+        path: '/oauth/token',
+        method: 'POST',
+        statusCode: error.status,
+        detail: { grantType: typeof body.grant_type === 'string' ? body.grant_type.slice(0, 40) : null, clientId: clientCredentials(req, body).id?.slice(0, 64) ?? null, error: error.code, reason: error.message }
+      });
+    }
+    throw error;
+  }
+};
+
+const exchangeTokenInner = async (req: NextApiRequest, body: Record<string, unknown>, meta: IAuditMeta) => {
   const client = await authenticateClient(req, body);
   if (!(await getMcpSettings()).enabled) throw new OAuthError(400, 'access_denied', 'The AgenticSOC MCP server is turned off.');
 
@@ -374,7 +439,7 @@ export const exchangeToken = async (req: NextApiRequest) => {
     const challenge = createHash('sha256').update(verifier).digest('base64url');
     if (!verifier || !sameHash(challenge, row.challenge)) throw new OAuthError(400, 'invalid_grant', 'PKCE verification failed.');
     if (!(await canUse(row.userId))) throw new OAuthError(400, 'invalid_grant', 'The user can no longer use the MCP server.');
-    return issueTokens(client.id, row.userId, row.scope);
+    return issueTokens(client.id, row.userId, row.scope, undefined, meta, client.name);
   }
 
   if (body.grant_type === 'refresh_token') {
@@ -384,12 +449,21 @@ export const exchangeToken = async (req: NextApiRequest) => {
     if (row.revokedAt) {
       // A used (rotated) refresh token came back: treat the connection as stolen.
       await prisma.mcpOauthTokens.updateMany({ where: { grantId: row.grantId, revokedAt: null }, data: { revokedAt: new Date() } });
+      await auditEvent({
+        action: 'mcp.token.reuse_detected',
+        userId: row.userId,
+        meta,
+        path: '/oauth/token',
+        method: 'POST',
+        statusCode: 400,
+        detail: { clientId: client.id, client: client.name, grantId: row.grantId, result: 'connection revoked (possible stolen refresh token)' }
+      });
       throw new OAuthError(400, 'invalid_grant', 'The refresh token was already used. Connect again.');
     }
     if (!row.refreshExpiresAt || row.refreshExpiresAt < new Date()) throw new OAuthError(400, 'invalid_grant', 'The refresh token expired. Connect again.');
     if (!(await canUse(row.userId))) throw new OAuthError(400, 'invalid_grant', 'The user can no longer use the MCP server.');
     await prisma.mcpOauthTokens.update({ where: { id: row.id }, data: { revokedAt: new Date() } });
-    return issueTokens(client.id, row.userId, row.scope, row.grantId);
+    return issueTokens(client.id, row.userId, row.scope, row.grantId, meta, client.name);
   }
 
   throw new OAuthError(400, 'unsupported_grant_type', 'Use authorization_code or refresh_token.');
@@ -401,14 +475,34 @@ export const revokeToken = async (req: NextApiRequest): Promise<void> => {
   if (!value) return;
   const hash = sha256(value);
   const row = await prisma.mcpOauthTokens.findFirst({ where: { OR: [{ accessHash: hash }, { refreshHash: hash }] } });
-  if (row) await prisma.mcpOauthTokens.updateMany({ where: { grantId: row.grantId, revokedAt: null }, data: { revokedAt: new Date() } });
+  if (row) {
+    await prisma.mcpOauthTokens.updateMany({ where: { grantId: row.grantId, revokedAt: null }, data: { revokedAt: new Date() } });
+    await auditEvent({
+      action: 'mcp.token.revoked',
+      userId: row.userId,
+      meta: metaOf(req),
+      path: '/oauth/revoke',
+      method: 'POST',
+      statusCode: 200,
+      detail: { clientId: row.clientId, grantId: row.grantId, by: 'AI app' }
+    });
+  }
 };
 
-export const revokeGrant = async (grantId: string, userId: string, isManager: boolean): Promise<void> => {
+export const revokeGrant = async (grantId: string, userId: string, isManager: boolean, meta?: IAuditMeta): Promise<void> => {
   const row = await prisma.mcpOauthTokens.findFirst({ where: { grantId } });
   if (!row) throw new ApiError(404, 'Connection not found.');
   if (row.userId !== userId && !isManager) throw new ApiError(403, 'You can only disconnect your own connections.');
   await prisma.mcpOauthTokens.updateMany({ where: { grantId, revokedAt: null }, data: { revokedAt: new Date() } });
+  await auditEvent({
+    action: 'mcp.connection.revoked',
+    userId,
+    meta,
+    path: `/api/mcp-admin/connection/${grantId}`,
+    method: 'DELETE',
+    statusCode: 200,
+    detail: { grantId, clientId: row.clientId, ownerUserId: row.userId, byAdmin: row.userId !== userId }
+  });
 };
 
 // ===== Bearer check for /mcp =====
@@ -418,6 +512,7 @@ export interface IMcpCaller {
   grantId: string;
   clientName: string;
   permissions: string[];
+  meta: IAuditMeta;
 }
 
 export const authenticateBearer = async (req: NextApiRequest): Promise<IMcpCaller | null> => {
@@ -433,7 +528,7 @@ export const authenticateBearer = async (req: NextApiRequest): Promise<IMcpCalle
   if (!row.lastUsedAt || Date.now() - row.lastUsedAt.getTime() > 60_000) {
     await prisma.mcpOauthTokens.update({ where: { id: row.id }, data: { lastUsedAt: new Date() } }).catch(() => undefined);
   }
-  return { userId: row.userId, grantId: row.grantId, clientName: client?.name ?? 'MCP client', permissions };
+  return { userId: row.userId, grantId: row.grantId, clientName: client?.name ?? 'MCP client', permissions, meta: metaOf(req) };
 };
 
 export const sendUnauthorized = (res: NextApiResponse, description = 'Connect AgenticSOC with OAuth first.'): void => {
@@ -456,7 +551,7 @@ interface IRpc {
 const SERVER_INSTRUCTIONS = [
   'AgenticSOC is the SOC Engineering platform of the SOC team: clients, log sources and ingestion SLA, detection use cases and rules, MITRE ATT&CK coverage, threat intel articles, threat hunts, threat feeds, security news, Google SecOps cases/alerts and Jira tickets.',
   'Every tool is read-only. The data is confidential client data: do not repeat it outside the conversation with this user.',
-  'Indicator lookups never query AbuseIPDB (API quota) or MISP; tell the analyst to check AbuseIPDB by hand in AgenticSOC (Other > AbuseIPDB) when needed.',
+  'Indicator lookups never query AbuseIPDB (API quota) or MISP; tell the analyst to check AbuseIPDB by hand in AgenticSOC (Other > IOC Check) when needed.',
   'Use list_clients first when you need a client name or code. Cite AgenticSOC record ids and links when you use them.'
 ].join(' ');
 
@@ -498,7 +593,17 @@ const callTool = async (caller: IMcpCaller, params: Record<string, unknown>) => 
   }
   await prisma.mcpToolCalls
     .create({
-      data: { grantId: caller.grantId, userId: caller.userId, clientName: caller.clientName.slice(0, 200), tool: name, ok, ms: Date.now() - started, error: error?.slice(0, 2000) ?? null }
+      data: {
+        grantId: caller.grantId,
+        userId: caller.userId,
+        clientName: caller.clientName.slice(0, 200),
+        tool: name,
+        ok,
+        ms: Date.now() - started,
+        error: error?.slice(0, 2000) ?? null,
+        ipAddress: caller.meta.ip?.slice(0, 64) ?? null,
+        args: shortArgs(args)
+      }
     })
     .catch(() => undefined);
   return { result: { content: [{ type: 'text', text }], isError: !ok } };
@@ -540,6 +645,25 @@ const handleOne = async (caller: IMcpCaller, msg: IRpc): Promise<object | null> 
   }
 };
 
+// One audit event per POST /mcp: which JSON-RPC methods and tools were asked.
+export const auditRpc = async (caller: IMcpCaller, body: unknown, status: number): Promise<void> => {
+  const msgs = (Array.isArray(body) ? body : [body]).filter((m): m is IRpc => !!m && typeof m === 'object').slice(0, 20);
+  const methods = msgs.map((m) => (typeof m.method === 'string' ? m.method.slice(0, 60) : '?'));
+  if (methods.every((m) => m.startsWith('notifications/'))) return; // no-op messages
+  const tools = msgs
+    .filter((m) => m.method === 'tools/call' && typeof m.params?.name === 'string')
+    .map((m) => String(m.params!.name).slice(0, 100));
+  await auditEvent({
+    action: 'mcp.request',
+    userId: caller.userId,
+    meta: caller.meta,
+    path: '/mcp',
+    method: 'POST',
+    statusCode: status,
+    detail: { client: caller.clientName, grantId: caller.grantId, methods, ...(tools.length ? { tools } : {}) }
+  });
+};
+
 export const handleRpc = async (caller: IMcpCaller, body: unknown): Promise<{ status: number; payload: unknown }> => {
   if (Array.isArray(body)) {
     const replies = (await Promise.all(body.map((m) => handleOne(caller, (m ?? {}) as IRpc)))).filter(Boolean);
@@ -578,7 +702,17 @@ export const mcpOverview = async (userId: string, isManager: boolean) => {
     orderBy: { createdAt: 'desc' },
     take: 100
   });
-  const callUsers = await prisma.users.findMany({ select: { id: true, name: true, email: true }, where: { id: { in: [...new Set(calls.map((c) => c.userId))] } } });
+  // Audit trail of the MCP server (managers: everyone's; others: their own).
+  const events = await prisma.auditLogs.findMany({
+    select: { id: true, action: true, userId: true, ipAddress: true, userAgent: true, statusCode: true, detail: true, createdAt: true },
+    where: { action: { startsWith: 'mcp.' }, ...(isManager ? {} : { userId }), createdAt: { gte: new Date(Date.now() - 90 * 86_400_000) } },
+    orderBy: { createdAt: 'desc' },
+    take: 300
+  });
+  const callUsers = await prisma.users.findMany({
+    select: { id: true, name: true, email: true },
+    where: { id: { in: [...new Set([...calls.map((c) => c.userId), ...events.map((e) => e.userId).filter((x): x is string => !!x)])] } }
+  });
   const nameOf = (id: string, list: { id: string; name: string | null; email: string }[]): string => {
     const u = list.find((x) => x.id === id);
     return u ? u.name ?? u.email : id;
@@ -617,7 +751,27 @@ export const mcpOverview = async (userId: string, isManager: boolean) => {
       tool: c.tool,
       ok: c.ok,
       ms: c.ms,
-      error: c.error
-    }))
+      error: c.error,
+      ip: c.ipAddress,
+      args: c.args
+    })),
+    events: events.map((e) => {
+      let detail: Record<string, unknown> | null = null;
+      try {
+        detail = e.detail ? (JSON.parse(e.detail) as Record<string, unknown>) : null;
+      } catch {
+        detail = null;
+      }
+      return {
+        id: e.id,
+        at: e.createdAt,
+        action: e.action,
+        user: e.userId ? nameOf(e.userId, callUsers) : null,
+        ip: e.ipAddress,
+        userAgent: e.userAgent,
+        status: e.statusCode,
+        detail
+      };
+    })
   };
 };

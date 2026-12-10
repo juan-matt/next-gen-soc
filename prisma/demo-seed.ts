@@ -5,11 +5,15 @@
 // Clients, hosts, people, IOCs and links are made up; CVEs and MITRE ATT&CK
 // techniques are real public references.
 import { saveIocCheck, runIocCheck } from '@/utils/ioc-check';
+import { buildAnalysis, clientRules, IProfile, profileFor, saveAnalysis, expectedFields } from '@/utils/log-health';
+import { StatsRow } from '@/utils/log-health-core';
 import prisma from '@/utils/prisma';
 import { DEFAULT_TARGETS } from '@/utils/soc-metrics';
-import { computeCoverage, computeUseCaseStatus } from '@/utils/threat-profile';
-import { IThreatProfile, IThreatProfileDraft } from '@/utils/threat-profile-types';
+import { gatherInsideOut } from '@/utils/threat-inside-out';
+import { ATTACK_MAP_V1, buildDemoProfile, DEMO_PRESET_KEY, demoPresets, DIAGRAM_V1, PROFILE_V1 } from '@/utils/demo-threat-model';
 import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 
 if (process.env.DEMO_MODE !== 'true' || !/demo/i.test(process.env.DATABASE_NAME ?? '')) {
   console.error('[demo-seed] refusing to run: DEMO_MODE=true and a demo DATABASE_NAME are required.');
@@ -36,7 +40,8 @@ const between = (min: number, max: number): number => Math.round(min + rand() * 
 // ===== Wipe and copy reference data =====
 
 const DEMO_TABLES = [
-  'ai_chat_messages', 'ai_chats', 'api_request_logs', 'api_keys', 'audit_logs', 'ti_ioc_checks', 'ti_secops_analyses',
+  'soc_rule_detections', 'soc_rule_catalog', 'soc_log_ingestion', 'log_filter_recs', 'log_health_results', 'log_health_runs', 'log_health_settings', 'log_health_profiles',
+  'bas_run_tests', 'bas_runs', 'ai_chat_messages', 'ai_chats', 'api_request_logs', 'api_keys', 'audit_logs', 'ti_ioc_checks', 'ti_secops_analyses',
   'rule_drafts', 'ti_hunt_logs', 'ti_hunts', 'ti_iocs', 'ti_articles', 'ti_keywords', 'ti_threat_models',
   'soc_incidents', 'soc_metric_settings', 'ticket_records', 'log_absence_executions', 'log_absence_alerts',
   'log_absence_unmonitored_executions', 'assets', 'chronicles', 'detail_rules', 'rules', '_UseCasesTechniques',
@@ -612,91 +617,6 @@ const ARTICLES: IArticleSeed[] = [
   }
 ];
 
-// ===== Threat profile (Garuda Retail) =====
-
-const PROFILE_DRAFT: IThreatProfileDraft = {
-  summary: {
-    threatLevel: 'high',
-    overview:
-      'Garuda Retail is a fast-growing Indonesian retailer with 120 stores and a large e-commerce channel. Card data, customer accounts and the online storefront are the main targets. The highest risks are e-skimming of the storefront, ransomware entering through the edge firewall or remote access, and account takeover of Microsoft 365. Several log sources needed to see these attacks are missing or unreliable today.',
-    topThreats: [
-      { title: 'Storefront compromise and e-skimming', scenarioIds: ['TS1'], rating: 'critical', description: 'Web shells or injected JavaScript on the storefront steal card data at checkout.' },
-      { title: 'Ransomware through the edge', scenarioIds: ['TS2'], rating: 'high', description: 'Exploitation of the PAN-OS gateway or stolen VPN credentials leads to ransomware across stores.' },
-      { title: 'Microsoft 365 account takeover', scenarioIds: ['TS3'], rating: 'high', description: 'AiTM phishing steals sessions and is used for invoice fraud and internal phishing.' }
-    ],
-    monitoringPriorities: [
-      'Restore and monitor the Palo Alto firewall and storefront server log feeds (both down today).',
-      'Switch on LSASS access and phishing click rules that are pending deployment.',
-      'Add mailbox forwarding and MFA fatigue detections for Microsoft 365.'
-    ]
-  },
-  organisation: {
-    intro: 'Profile built for the demo from the client record in AgenticSOC.',
-    attributes: [
-      { attribute: 'Sector', detail: 'Retail and e-commerce', sources: [] },
-      { attribute: 'Footprint', detail: '120 stores in Java and Bali, online shop on AWS', sources: [] },
-      { attribute: 'Payments', detail: 'Card payments in store (POS) and online (hosted checkout)', sources: [] }
-    ],
-    traits: [
-      { title: 'High card volume', description: 'Peak seasons (Ramadan, 12.12) multiply transactions and attacker interest.' },
-      { title: 'Distributed stores', description: 'Store back-office PCs are managed remotely and patched less often.' }
-    ],
-    incidentNote: 'No public incident is known for this (fictional) company.'
-  },
-  crownJewels: {
-    intro: 'Assets whose loss would hurt the business most.',
-    items: [
-      { id: 'CJ1', asset: 'E-commerce storefront and checkout', whyItMatters: 'Revenue and card data', impact: 'Card data theft, PCI DSS breach, downtime', location: 'AWS ap-southeast-3', sources: [] },
-      { id: 'CJ2', asset: 'Active Directory and store back office', whyItMatters: 'Runs stores and POS management', impact: 'Ransomware stops stores', location: 'Bandung HQ, stores', sources: [] },
-      { id: 'CJ3', asset: 'Microsoft 365 mailboxes (finance)', whyItMatters: 'Supplier payments', impact: 'Invoice fraud', location: 'Cloud', sources: [] }
-    ]
-  },
-  attackSurface: {
-    intro: 'Internet-facing and third-party exposure.',
-    items: [
-      { area: 'GlobalProtect VPN gateway', exposure: 'PAN-OS on the internet', whyItMatters: 'Known exploited flaws (CVE-2024-3400)', sources: [] },
-      { area: 'Storefront (NGINX + PHP)', exposure: 'Public website with upload features', whyItMatters: 'Web shells and skimmers', sources: [] },
-      { area: 'AWS accounts', exposure: 'Access keys used by developers', whyItMatters: 'Leaked keys are abused within minutes', sources: [] }
-    ]
-  },
-  landscape: {
-    intro: 'Threats seen against retail in Indonesia and the region.',
-    sector: [{ text: 'E-skimming and phishing kits cloning checkout pages are the most common retail threats in the region.', sources: [] }],
-    region: [{ text: 'Ransomware groups continue to target Indonesian companies through exposed VPN and firewall appliances.', sources: [] }],
-    peerIncidents: [{ text: 'Several regional retailers reported card data theft from injected checkout scripts in the last year.', sources: [] }]
-  },
-  actors: {
-    intro: 'Groups most likely to target the client.',
-    items: [
-      { name: 'Magecart-style skimming groups', motivation: 'Financial (card data)', relevance: 'Target online checkouts', ttps: 'T1190, T1505.003, T1059.007', priority: 'high', sources: [] },
-      { name: 'Ransomware affiliates', motivation: 'Financial (extortion)', relevance: 'Exploit edge devices in the region', ttps: 'T1190, T1078, T1003.001, T1486, T1490', priority: 'high', sources: [] },
-      { name: 'AiTM phishing operators', motivation: 'Financial (BEC)', relevance: 'Target Microsoft 365 tenants', ttps: 'T1557, T1078.004, T1114.003', priority: 'medium', sources: [] }
-    ]
-  },
-  scenarios: {
-    intro: 'How an attack against the crown jewels would most likely unfold.',
-    items: [
-      { id: 'TS1', scenario: 'Web shell on the storefront, then skimmer injected into checkout', crownJewels: ['CJ1'], techniques: [{ id: 'T1190', logsToOnboard: 'NGINX, WAF' }, { id: 'T1505.003', logsToOnboard: 'Linux auditd' }, { id: 'T1059.007', logsToOnboard: 'File integrity monitoring', suggestedRules: ['Checkout JavaScript file changed'] }], likelihood: 'H', impact: 'H', rating: 'critical' },
-      { id: 'TS2', scenario: 'PAN-OS exploitation, credential theft, ransomware on stores', crownJewels: ['CJ2'], techniques: [{ id: 'T1190', logsToOnboard: 'Palo Alto firewall' }, { id: 'T1003.001', logsToOnboard: 'Sysmon / MDE' }, { id: 'T1490', logsToOnboard: 'Sysmon / MDE' }, { id: 'T1486', logsToOnboard: 'Sysmon / MDE', suggestedRules: ['Mass file rename by one process'] }], likelihood: 'M', impact: 'H', rating: 'high' },
-      { id: 'TS3', scenario: 'AiTM phishing, mailbox takeover, invoice fraud', crownJewels: ['CJ3'], techniques: [{ id: 'T1078.004', logsToOnboard: 'Entra ID' }, { id: 'T1114.003', logsToOnboard: 'Microsoft 365' }, { id: 'T1621', logsToOnboard: 'Entra ID' }], likelihood: 'H', impact: 'M', rating: 'high' },
-      { id: 'TS4', scenario: 'Leaked AWS keys used to stop logging and abuse resources', crownJewels: ['CJ1'], techniques: [{ id: 'T1078.004', logsToOnboard: 'AWS CloudTrail' }, { id: 'T1562.008', logsToOnboard: 'AWS CloudTrail' }], likelihood: 'M', impact: 'M', rating: 'medium' }
-    ]
-  },
-  useCases: {
-    intro: 'Detection use cases to build or switch on, in waves.',
-    items: [
-      { id: 'UC1', useCase: 'Storefront web shell and file change detection', scenarios: ['TS1'], primaryLogSources: 'NGINX, Linux auditd', logsReceived: ['NGINX', 'LINUX'], logsToOnboard: 'File integrity monitoring', wave: 1 },
-      { id: 'UC2', useCase: 'Edge exploitation and credential dumping', scenarios: ['TS2'], primaryLogSources: 'Palo Alto, Sysmon, MDE', logsReceived: ['PAN_FIREWALL', 'WINDOWS_SYSMON', 'MICROSOFT_DEFENDER_ENDPOINT'], logsToOnboard: '', wave: 1 },
-      { id: 'UC3', useCase: 'Microsoft 365 account takeover', scenarios: ['TS3'], primaryLogSources: 'Entra ID, Microsoft 365', logsReceived: ['AZURE_AD', 'OFFICE_365'], logsToOnboard: '', wave: 2 },
-      { id: 'UC4', useCase: 'Cloud logging tampering', scenarios: ['TS4'], primaryLogSources: 'AWS CloudTrail', logsReceived: ['AWS_CLOUDTRAIL'], logsToOnboard: 'AWS GuardDuty', wave: 2 }
-    ]
-  },
-  workshop: {
-    intro: 'Questions to confirm with the client.',
-    questions: ['Who can change the checkout JavaScript, and is the change reviewed?', 'Is GlobalProtect still needed, or can access move to the zero trust client?', 'Which mailboxes approve supplier payments?']
-  },
-  sources: []
-};
 
 // ===== Hunt result samples =====
 
@@ -1032,29 +952,33 @@ const main = async (): Promise<void> => {
     logs: []
   });
 
-  // Threat model (Cyber Threat Profile) for Garuda Retail.
+  // Threat model (Cyber Threat Profile) for Garuda Retail: version 1 of the
+  // demo sample, with its attack map, so it can be refined live (rev 3 diagram).
   console.log('[demo-seed] threat profile...');
   const grtLogTypes = CLIENTS[1].assets.map((a) => a.logType);
   const grtClient = { id: clientIds.GRT, name: 'Garuda Retail', logTypes: [...new Set(grtLogTypes)].sort() };
-  const profile: IThreatProfile = {
-    ...PROFILE_DRAFT,
-    version: 2,
-    title: 'Cyber Threat Profile — Garuda Retail',
-    date: daysAgo(3).toISOString(),
-    coverage: await computeCoverage(PROFILE_DRAFT, grtClient),
-    useCaseStatus: computeUseCaseStatus(PROFILE_DRAFT, grtClient.logTypes),
-    meta: { provider: 'Demo', model: 'sample data', webSearch: 'skipped', webSearchNote: 'Sample profile for the demo environment.', comparedClient: grtClient.name, clientLogTypes: grtClient.logTypes, author: 'Andi Pratama (demo)' }
-  };
+  const sampleDiagram = fs.readFileSync(path.join(process.cwd(), 'public/samples/threat-model', DIAGRAM_V1));
+  const profile = await buildDemoProfile(PROFILE_V1, {
+    company: 'Garuda Retail',
+    client: grtClient,
+    attackMap: ATTACK_MAP_V1,
+    author: 'Andi Pratama (demo)',
+    files: [DIAGRAM_V1],
+    notes: demoPresets(clientIds.GRT)[0].notes,
+    date: daysAgo(3)
+  });
   const model = await prisma.tiThreatModels.create({
     data: {
       company: 'Garuda Retail',
       website: 'https://garudaretail.example',
-      sector: 'Retail & e-commerce',
+      sector: 'Retail and e-commerce',
       countries: 'Indonesia',
-      notes: 'Demo profile.',
+      notes: demoPresets(clientIds.GRT)[0].notes,
       searchWeb: false,
       compareLogs: true,
       customerId: clientIds.GRT,
+      files: json([{ name: DIAGRAM_V1, type: 'image/png', size: sampleDiagram.length, data: sampleDiagram.toString('base64') }]),
+      demoPreset: DEMO_PRESET_KEY,
       status: 'done',
       result: json(profile),
       startedAt: daysAgo(3),
@@ -1138,10 +1062,285 @@ const main = async (): Promise<void> => {
     }
   });
 
+  // Detection Validation: one finished run for Nusantara Bank.
+  console.log('[demo-seed] detection validation run...');
+  const expectedFor = async (customerId: string, code: string) =>
+    (
+      await prisma.detailRules.findMany({
+        select: { id: true, detection: true, rule: { select: { detection: true, useCase: { select: { name: true } } } } },
+        where: { customerId, deletedAt: null, rule: { useCase: { techniques: { some: { code: { in: [code, code.split('.')[0]] } } } } } }
+      })
+    ).map((row) => ({
+      detailRuleId: row.id,
+      useCaseName: row.rule.useCase.name,
+      ruleName: /\brule\s+([A-Za-z_]\w*)\s*\{/.exec(row.detection || row.rule.detection || '')?.[1] ?? null,
+      chronicleRuleId: null,
+      live: true,
+      alerting: true
+    }));
+  const runAt = daysAgo(2);
+  const basTests = [
+    {
+      techniqueCode: 'T1059.001', techniqueName: 'Command and Scripting Interpreter: PowerShell', tactic: 'execution',
+      atomicName: 'Obfuscation Tests', executor: 'powershell', minutes: 0, result: 'validated', latency: 210,
+      command: "powershell.exe -EncodedCommand VwByAGkAdABlAC0ASABvAHMAdAAgACIASABlAGwAbABvACIA", cleanup: null
+    },
+    {
+      techniqueCode: 'T1003.001', techniqueName: 'OS Credential Dumping: LSASS Memory', tactic: 'credential-access',
+      atomicName: 'Dump LSASS.exe Memory using comsvcs.dll', executor: 'powershell', minutes: 6, result: 'validated', latency: 95,
+      command: 'C:\\Windows\\System32\\rundll32.exe C:\\windows\\System32\\comsvcs.dll, MiniDump (Get-Process lsass).id $env:TEMP\\lsass-comsvcs.dmp full',
+      cleanup: 'Remove-Item $env:TEMP\\lsass-comsvcs.dmp -ErrorAction Ignore'
+    },
+    {
+      techniqueCode: 'T1053.005', techniqueName: 'Scheduled Task/Job: Scheduled Task', tactic: 'persistence',
+      atomicName: 'Scheduled Task Startup Script', executor: 'command_prompt', minutes: 12, result: 'missed', latency: null,
+      command: 'schtasks /create /tn "T1053_005_OnLogon" /sc onlogon /tr "cmd.exe /c calc.exe"',
+      cleanup: 'schtasks /delete /tn "T1053_005_OnLogon" /f >nul 2>&1'
+    },
+    {
+      techniqueCode: 'T1087.001', techniqueName: 'Account Discovery: Local Account', tactic: 'discovery',
+      atomicName: 'Enumerate all accounts on Windows (Local)', executor: 'command_prompt', minutes: 18, result: 'gap', latency: null,
+      command: 'net user\nget-localuser\nget-localgroupmember -group Users\ncmdkey.exe /list',
+      cleanup: null
+    }
+  ];
+  await prisma.basRuns.create({
+    data: {
+      name: 'Monthly endpoint validation (sample)',
+      customerId: clientIds.NSB,
+      hostName: 'NSB-LAB-WIN01',
+      platform: 'windows',
+      status: 'completed',
+      windowMinutes: 30,
+      notes: 'Lab workstation joined to the test OU. SOC team informed before the run.',
+      verifiedAt: hoursAgo(46),
+      verifyMessage: 'Checked 7 SecOps alert(s) for 4 test(s): 2 validated, 1 missed, 1 gap.',
+      createdAt: daysAgo(2),
+      createdById: analyst,
+      tests: {
+        create: await Promise.all(
+          basTests.map(async (test, index) => {
+            const executedAt = new Date(runAt.getTime() + test.minutes * 60_000);
+            const expected = await expectedFor(clientIds.NSB, test.techniqueCode);
+            const rule = expected[0];
+            return {
+              sortOrder: index,
+              techniqueCode: test.techniqueCode,
+              techniqueName: test.techniqueName,
+              tactic: test.tactic,
+              atomicGuid: `00000000-0000-4000-8000-00000000000${index + 1}`,
+              atomicName: test.atomicName,
+              description: 'Sample Atomic Red Team test (demo data).',
+              executor: test.executor,
+              elevationRequired: test.techniqueCode === 'T1003.001',
+              command: test.command,
+              cleanupCommand: test.cleanup,
+              prereqs: json([]),
+              warnings: json(test.techniqueCode === 'T1003.001' ? ['Needs administrator / root rights.', 'Touches credentials: run it only on a lab host with test accounts.'] : []),
+              expectedRules: json(expected),
+              status: 'executed',
+              executedAt,
+              result: test.result,
+              resultSource: 'auto',
+              matchedAlerts: json(
+                test.result === 'validated' && rule
+                  ? [{ id: `de_demo_${index}`, title: rule.ruleName ?? rule.useCaseName, time: new Date(executedAt.getTime() + (test.latency ?? 0) * 1000).toISOString(), severity: 'HIGH', kind: 'rule', hostConfirmed: true }]
+                  : []
+              ),
+              latencySec: test.latency,
+              verifiedAt: hoursAgo(46)
+            };
+          })
+        )
+      }
+    }
+  });
+
+  // A second validation run, for Garuda Retail (feeds the threat model's
+  // inside-out evidence).
+  {
+    const grtRunAt = daysAgo(6);
+    const grtTests = [
+      ['T1505.003', 'Server Software Component: Web Shell', 'persistence', 'Web Shell Written to Disk', 'command_prompt', 'validated', 95],
+      ['T1490', 'Inhibit System Recovery', 'impact', 'Windows - Delete Volume Shadow Copies', 'command_prompt', 'validated', 140],
+      ['T1003.001', 'OS Credential Dumping: LSASS Memory', 'credential-access', 'Dump LSASS.exe Memory using comsvcs.dll', 'powershell', 'missed', null],
+      ['T1219', 'Remote Access Software', 'command-and-control', 'AnyDesk Files Detected Test on Windows', 'powershell', 'gap', null]
+    ] as const;
+    await prisma.basRuns.create({
+      data: {
+        name: 'Back-office endpoint validation (sample)',
+        customerId: clientIds.GRT,
+        hostName: 'GRT-LAB-BO01',
+        platform: 'windows',
+        status: 'completed',
+        windowMinutes: 30,
+        notes: 'Spare back-office PC in the Bandung test OU. SOC team informed before the run.',
+        verifiedAt: daysAgo(6),
+        verifyMessage: 'Checked SecOps alerts for 4 test(s): 2 validated, 1 missed, 1 gap.',
+        createdAt: daysAgo(7),
+        createdById: analyst,
+        tests: {
+          create: grtTests.map(([code, name, tactic, atomic, executor, result, latency], index) => ({
+            sortOrder: index,
+            techniqueCode: code,
+            techniqueName: name,
+            tactic,
+            atomicGuid: `00000000-0000-4000-8000-0000000001${index + 1}0`,
+            atomicName: atomic,
+            description: 'Sample Atomic Red Team test (demo data).',
+            executor,
+            elevationRequired: code === 'T1003.001',
+            command: 'echo sample test (demo data)',
+            status: 'executed',
+            executedAt: new Date(grtRunAt.getTime() + index * 5 * 60_000),
+            result,
+            resultSource: 'auto',
+            latencySec: latency,
+            verifiedAt: daysAgo(6)
+          }))
+        }
+      }
+    });
+  }
+
+  // SOC Metrics > Rule health: rule catalog (custom + curated) and detections
+  // per rule and WIB day, as the read-only SecOps sync would store them.
+  console.log('[demo-seed] rule health...');
+  {
+    const categoryNames = new Map((await prisma.useCaseCategories.findMany()).map((c) => [c.identifier, c.name]));
+    const wib = (d: number): string => new Date(NOW - d * 86_400_000 + 7 * 3_600_000).toISOString().slice(0, 10);
+    const title = (v: string): string => v.charAt(0).toUpperCase() + v.slice(1);
+    const tacticName = (v: string): string => v.split('-').map(title).join(' ').replace(' And ', ' and ');
+    const SEV_RISK: Record<string, number> = { Critical: 90, High: 70, Medium: 50, Low: 25 };
+    // [name, severity, tactic, log type, detections per day (0 = silent)]
+    const CURATED: { set: string; clients: string[]; alerting: boolean; rules: [string, string, string, string, number][] }[] = [
+      { set: 'Windows Threats', clients: ['NSB', 'GRT'], alerting: true, rules: [
+        ['Suspicious Encoded PowerShell Command', 'High', 'Execution', 'WINDOWS_SYSMON', 14],
+        ['Rundll32 Spawning Network Connection', 'Medium', 'Defense Evasion', 'WINDOWS_SYSMON', 22],
+        ['Certutil Used to Download File', 'Medium', 'Command and Control', 'WINDOWS_SYSMON', 3],
+        ['Mimikatz Command Line Arguments', 'Critical', 'Credential Access', 'WINDOWS_SYSMON', 0],
+        ['Windows Event Log Cleared', 'High', 'Defense Evasion', 'WINDOWS_AD', 0.4]
+      ] },
+      { set: 'Cloud Threats: Microsoft Entra ID', clients: ['NSB', 'GRT'], alerting: true, rules: [
+        ['Sign-in From Anonymizing Proxy', 'Medium', 'Initial Access', 'AZURE_AD', 9],
+        ['MFA Method Removed for Privileged User', 'High', 'Persistence', 'AZURE_AD', 0.6],
+        ['New Federated Domain Added', 'Critical', 'Persistence', 'AZURE_AD', 0]
+      ] },
+      { set: 'Microsoft 365 Threats', clients: ['NSB', 'GRT'], alerting: false, rules: [
+        ['Inbox Rule Forwarding to External Address', 'High', 'Collection', 'OFFICE_365', 2],
+        ['Mass File Download From SharePoint', 'Medium', 'Exfiltration', 'OFFICE_365', 5],
+        ['Consent Granted to Risky OAuth App', 'High', 'Persistence', 'OFFICE_365', 0.3]
+      ] },
+      { set: 'Applied Threat Intelligence: Active Breach Priority', clients: ['NSB', 'GRT'], alerting: true, rules: [
+        ['Network Connection to Active Breach IOC', 'High', 'Command and Control', 'FORTINET_FIREWALL', 4],
+        ['DNS Query for Active Breach Domain', 'High', 'Command and Control', 'INFOBLOX_DNS', 2.5]
+      ] },
+      { set: 'Applied Threat Intelligence: Fusion Feed', clients: ['NSB', 'GRT'], alerting: false, rules: [
+        ['Inbound Traffic From Known Scanner', 'Low', 'Reconnaissance', 'FORTINET_FIREWALL', 95],
+        ['Outbound Connection to Low-Reputation IP', 'Low', 'Command and Control', 'ZSCALER_WEBPROXY', 41]
+      ] },
+      { set: 'Linux Threats', clients: ['NSB'], alerting: true, rules: [
+        ['Reverse Shell via Bash', 'Critical', 'Execution', 'LINUX', 0],
+        ['Crontab Modified by Non-Root User', 'Medium', 'Persistence', 'LINUX', 1.2],
+        ['SSH Authorized Keys Modified', 'High', 'Persistence', 'LINUX', 0.2]
+      ] },
+      { set: 'Cloud Threats: AWS', clients: ['GRT'], alerting: true, rules: [
+        ['Root Account Console Login', 'Critical', 'Privilege Escalation', 'AWS_CLOUDTRAIL', 0],
+        ['S3 Bucket Policy Made Public', 'High', 'Exfiltration', 'AWS_CLOUDTRAIL', 0.3],
+        ['GuardDuty Disabled', 'High', 'Defense Evasion', 'AWS_CLOUDTRAIL', 0],
+        ['Unusual EC2 Instance Launch Volume', 'Medium', 'Impact', 'AWS_CLOUDTRAIL', 1.5]
+      ] },
+      { set: 'Web Server Threats', clients: ['GRT'], alerting: true, rules: [
+        ['Web Shell Request Pattern', 'Critical', 'Persistence', 'NGINX', 0.5],
+        ['SQL Injection Attempt Against Storefront', 'Medium', 'Initial Access', 'NGINX', 33]
+      ] }
+    ];
+    // Custom rules: how noisy each demo rule is (detections per day).
+    const CUSTOM_RATE: Record<string, number> = {
+      bruteforce: 18, travel: 6, mfa: 11, powershell: 9, lsass: 0.2, shadow: 0, newadmin: 0.7, schtask: 4,
+      c2: 1.5, exfil: 0.8, webshell: 0, forward: 1.1, cloudtrail: 0, dga: 7, phishclick: 3, kerberoast: 0.4
+    };
+    for (const client of CLIENTS) {
+      const customerId = clientIds[client.code];
+      const catalog: { ruleId: string; kind: string; name: string; ruleSet: string; logTypes: string; severity: string; riskScore: number | null; tactics: string; active: boolean; alerting: boolean; rate: number }[] = [];
+      for (const u of USE_CASES) {
+        const state = u.deploy[client.code as 'NSB' | 'GRT'];
+        if (!state || state === 'pending') continue;
+        catalog.push({
+          ruleId: `ru_${sha256(u.rule + client.code).slice(0, 12)}`,
+          kind: 'custom',
+          name: u.rule,
+          ruleSet: categoryNames.get(u.category) ?? '',
+          logTypes: u.logSource,
+          severity: title(u.severity),
+          riskScore: u.riskScore,
+          tactics: tacticName(u.tactic),
+          active: state === 'on',
+          alerting: state === 'on',
+          rate: (CUSTOM_RATE[u.key] ?? 1) * (client.code === 'GRT' ? 1.3 : 1)
+        });
+      }
+      for (const set of CURATED.filter((c) => c.clients.includes(client.code))) {
+        for (const [name, severity, tactic, logType, rate] of set.rules) {
+          catalog.push({
+            ruleId: `ur_${sha256(name).slice(0, 16)}`,
+            kind: 'curated',
+            name,
+            ruleSet: set.set,
+            logTypes: logType,
+            severity,
+            riskScore: SEV_RISK[severity] ?? null,
+            tactics: tactic,
+            active: true,
+            alerting: set.alerting,
+            rate
+          });
+        }
+      }
+      await prisma.socRuleCatalog.createMany({ data: catalog.map(({ rate: _rate, ...r }) => ({ customerId, ...r })) });
+      const rows = [];
+      for (const r of catalog) {
+        if (!r.active || !r.rate) continue;
+        for (let d = 0; d < 60; d++) {
+          // Bursty: most days near the rate, some quiet, the odd spike.
+          const spike = rand() < 0.05 ? 3 + rand() * 4 : 1;
+          const n = Math.round(r.rate * (0.4 + rand() * 1.2) * spike - (r.rate < 1 ? rand() * 0.6 : 0));
+          if (n <= 0) continue;
+          rows.push({
+            customerId,
+            ruleId: r.ruleId,
+            day: wib(d),
+            ruleName: r.name,
+            ruleSet: r.kind === 'curated' ? r.ruleSet : '',
+            severity: r.severity,
+            riskScore: r.riskScore,
+            logTypes: r.logTypes,
+            detections: n,
+            alerts: r.alerting ? Math.max(1, Math.round(n * (r.kind === 'custom' ? 0.6 : 0.35))) : 0
+          });
+        }
+      }
+      await prisma.socRuleDetections.createMany({ data: rows });
+    }
+  }
+
   // SOC Metrics incidents (60 days) and ticket records.
   console.log('[demo-seed] SOC incidents and tickets...');
   await prisma.socMetricSettings.create({
-    data: { id: 'default', targets: json(DEFAULT_TARGETS), jiraEnabled: false, secopsEnabled: false, ticketEnabled: false, syncMinutes: 60 }
+    data: {
+      id: 'default',
+      targets: json(DEFAULT_TARGETS),
+      jiraEnabled: false,
+      secopsEnabled: false,
+      ticketEnabled: false,
+      ingestionEnabled: true,
+      rulesEnabled: true,
+      syncMinutes: 60,
+      syncStatus: json({
+        ingestion: { at: new Date(NOW - 20 * 60_000).toISOString(), ok: true, message: 'Demo data: log type-day rows of 2 client(s).', count: 2 },
+        rules: { at: new Date(NOW - 20 * 60_000).toISOString(), ok: true, message: 'Demo data: rule catalog and detections per rule and day of 2 client(s).', count: 2 }
+      })
+    }
   });
   const analysts = ['Andi Pratama', 'Siti Rahmawati', 'Budi Santoso', 'Dewi Lestari', 'Rizky Hidayat'];
   const tickets: { code: string; key: string; title: string; created: Date; closed: boolean; status: string; assignee: string; ttd: number; ttr: number }[] = [];
@@ -1164,6 +1363,18 @@ const main = async (): Promise<void> => {
       const verdict = open ? null : pick(['true_positive', 'false_positive', 'false_positive', 'benign', 'true_positive']);
       const key = `${client.code}-${1000 + i}`;
       const title = `[${client.code}] ${u.name}`;
+      // Jira SLA fields as Jira measures them (goal = the default targets).
+      const closedAt = remediate ? minutesAfter(remediate, between(5, 120)) : null;
+      const slaOf = (end: Date | null, goal: number) => {
+        const elapsed = Math.round(((end ?? new Date(NOW)).getTime() - detected.getTime()) / 60_000);
+        return { breached: elapsed > goal, done: !!end, elapsedMins: elapsed, goalMins: goal };
+      };
+      const jiraSla = {
+        acknowledge: slaOf(ack, target.acknowledge),
+        notify: slaOf(notify, target.notify),
+        remediate: slaOf(remediate, target.remediate),
+        close: slaOf(closedAt, target.close)
+      };
       await prisma.socIncidents.create({
         data: {
           source: 'jira',
@@ -1187,7 +1398,8 @@ const main = async (): Promise<void> => {
           notifiedAt: notify,
           containedAt: remediate ? minutesAfter(detected, Math.round(target.remediate * factor * 0.5)) : null,
           remediatedAt: remediate,
-          closedAt: remediate ? minutesAfter(remediate, between(5, 120)) : null,
+          closedAt,
+          jiraSla: json(jiraSla),
           createdAt: detected
         }
       });
@@ -1224,6 +1436,142 @@ const main = async (): Promise<void> => {
     });
   }
 
+  // Log Health: a finished 30-day analysis per client, built from synthetic
+  // aggregates by the same code the real (read-only SecOps) analysis uses.
+  console.log('[demo-seed] Log Health...');
+  // Typical event mix per log type: [event_type, product_event_type, share].
+  const MIX: Record<string, [string, string, number][]> = {
+    WINDOWS_AD: [['USER_LOGIN', '4624', 0.34], ['STATUS_UPDATE', '4662', 0.22], ['NETWORK_CONNECTION', '5156', 0.18], ['USER_LOGIN', '4625', 0.02], ['USER_UNCATEGORIZED', '4768', 0.12], ['GROUP_MODIFICATION', '4728', 0.002], ['GENERIC_EVENT', '5158', 0.118]],
+    WINDOWS_SYSMON: [['PROCESS_LAUNCH', '1', 0.16], ['NETWORK_CONNECTION', '3', 0.31], ['PROCESS_MODULE_LOAD', '7', 0.36], ['REGISTRY_MODIFICATION', '13', 0.1], ['FILE_CREATION', '11', 0.07]],
+    FORTINET_FIREWALL: [['NETWORK_CONNECTION', 'traffic:forward:accept', 0.71], ['NETWORK_CONNECTION', 'traffic:forward:deny', 0.12], ['NETWORK_CONNECTION', 'traffic:local:accept', 0.13], ['SCAN_HOST', 'utm:ips', 0.01], ['STATUS_UPDATE', 'event:system', 0.03]],
+    PAN_FIREWALL: [['NETWORK_CONNECTION', 'TRAFFIC:end', 0.68], ['NETWORK_CONNECTION', 'TRAFFIC:deny', 0.14], ['NETWORK_CONNECTION', 'TRAFFIC:start', 0.12], ['SCAN_HOST', 'THREAT:vulnerability', 0.01], ['STATUS_UPDATE', 'SYSTEM:general', 0.05]],
+    OFFICE_365: [['USER_RESOURCE_ACCESS', 'FileAccessed', 0.44], ['USER_LOGIN', 'UserLoggedIn', 0.18], ['EMAIL_TRANSACTION', 'Send', 0.2], ['USER_RESOURCE_UPDATE_CONTENT', 'FileModified', 0.15], ['USER_CHANGE_PERMISSIONS', 'Add member to role.', 0.03]],
+    AZURE_AD: [['USER_LOGIN', 'Sign-in activity', 0.82], ['USER_CHANGE_PERMISSIONS', 'Add member to role', 0.03], ['USER_UNCATEGORIZED', 'Update user', 0.15]],
+    CS_EDR: [['PROCESS_LAUNCH', 'ProcessRollup2', 0.38], ['NETWORK_CONNECTION', 'NetworkConnectIP4', 0.4], ['FILE_CREATION', 'NewExecutableWritten', 0.06], ['STATUS_HEARTBEAT', 'SensorHeartbeat', 0.16]],
+    MICROSOFT_DEFENDER_ENDPOINT: [['PROCESS_LAUNCH', 'ProcessCreated', 0.35], ['NETWORK_CONNECTION', 'ConnectionSuccess', 0.45], ['FILE_CREATION', 'FileCreated', 0.12], ['SCAN_FILE', 'AntivirusDetection', 0.08]],
+    LINUX: [['PROCESS_LAUNCH', 'EXECVE', 0.3], ['USER_LOGIN', 'USER_LOGIN', 0.05], ['STATUS_UPDATE', 'CRED_REFR', 0.25], ['GENERIC_EVENT', 'PROCTITLE', 0.4]],
+    ZSCALER_WEBPROXY: [['NETWORK_HTTP', 'Allowed', 0.93], ['NETWORK_HTTP', 'Blocked', 0.07]],
+    INFOBLOX_DNS: [['NETWORK_DNS', 'query', 0.98], ['NETWORK_DNS', 'NXDOMAIN', 0.02]],
+    NGINX: [['NETWORK_HTTP', '200', 0.86], ['NETWORK_HTTP', '404', 0.1], ['NETWORK_HTTP', '500', 0.04]],
+    AWS_CLOUDTRAIL: [['USER_RESOURCE_ACCESS', 'DescribeInstances', 0.52], ['USER_RESOURCE_ACCESS', 'GetObject', 0.3], ['USER_LOGIN', 'ConsoleLogin', 0.01], ['USER_RESOURCE_UPDATE_PERMISSIONS', 'AttachRolePolicy', 0.002], ['STATUS_UPDATE', 'AssumeRole', 0.168]],
+    WINDOWS_DEFENDER_AV: [['SCAN_FILE', '1116', 0.05], ['STATUS_UPDATE', '1150', 0.95]]
+  };
+  // Events per day and bytes per event per log type.
+  const SIZE: Record<string, [number, number]> = {
+    WINDOWS_AD: [1_400_000, 1100], WINDOWS_SYSMON: [5_200_000, 900], FORTINET_FIREWALL: [9_500_000, 650], PAN_FIREWALL: [6_100_000, 700],
+    OFFICE_365: [420_000, 1800], AZURE_AD: [160_000, 2400], CS_EDR: [3_800_000, 1200], MICROSOFT_DEFENDER_ENDPOINT: [1_900_000, 1300],
+    LINUX: [700_000, 450], ZSCALER_WEBPROXY: [4_300_000, 800], INFOBLOX_DNS: [7_800_000, 260], NGINX: [1_100_000, 380], AWS_CLOUDTRAIL: [520_000, 1500],
+    WINDOWS_DEFENDER_AV: [90_000, 600]
+  };
+  // Where the demo shows a problem: [client, log type] -> what goes wrong.
+  const PROBLEM: Record<string, { drop?: boolean; silentDays?: number; delay?: number; generic?: number; weak?: Record<string, number> }> = {
+    'NSB:ZSCALER_WEBPROXY': { generic: 0.11, weak: { 'principal.user.userid': 48 } },
+    'NSB:LINUX': { generic: 0.4, weak: { 'principal.hostname': 72 } },
+    'NSB:AZURE_AD': { delay: 2700 },
+    'GRT:PAN_FIREWALL': { weak: { 'principal.user.userid': 35 } },
+    'GRT:LINUX': { drop: true },
+    'GRT:AZURE_AD': { delay: 2100 },
+    'GRT:NGINX': { silentDays: 2 }
+  };
+  const periodDays = 30;
+  const dayKey = (i: number): string => new Date(NOW + 7 * 3_600_000 - i * 86_400_000).toISOString().slice(0, 10);
+  for (const client of CLIENTS) {
+    const customerId = clientIds[client.code];
+    await prisma.logHealthSettings.create({
+      data: { customerId, collector: 'bindplane', retentionDays: 365, maxDelayMinutes: 30, periodDays, protectedLogTypes: json(client.code === 'NSB' ? ['WINDOWS_AD', 'AZURE_AD'] : ['AZURE_AD']), lastUpdatedById: analyst }
+    });
+    const rules = await clientRules(customerId);
+    const logTypes = [...new Set(client.assets.map((a) => a.logType))].filter((lt) => SIZE[lt]);
+    const profiles: Record<string, IProfile> = {};
+    for (const lt of logTypes) profiles[lt] = await profileFor(lt);
+    const volume: StatsRow[] = [];
+    const quality: StatsRow[] = [];
+    const breakdown: StatsRow[] = [];
+    const fieldTotals: Record<string, number> = {};
+    const fieldCounts: Record<string, Record<string, number>> = {};
+    const bytes: Record<string, { day: string; events: number; bytes: number }[]> = {};
+    for (const lt of logTypes) {
+      const [perDay, perEvent] = SIZE[lt];
+      const problem = PROBLEM[`${client.code}:${lt}`] ?? {};
+      const scale = client.code === 'GRT' ? 0.45 : 1;
+      let total = 0;
+      let last7 = 0;
+      bytes[lt] = [];
+      for (let i = periodDays - 1; i >= 0; i--) {
+        let events = Math.round(perDay * scale * (0.85 + rand() * 0.3) * ([0, 6].includes(new Date(NOW - i * 86_400_000).getDay()) ? 0.55 : 1));
+        if (problem.drop && i < 6) events = Math.round(events * 0.25);
+        if (problem.silentDays && i < problem.silentDays) events = 0;
+        volume.push({ log_type: lt, day: dayKey(i), events });
+        bytes[lt].push({ day: dayKey(i), events, bytes: events * perEvent });
+        total += events;
+        if (i < 7) last7 += events;
+      }
+      const avgDelay = problem.delay ?? between(40, 420);
+      quality.push({
+        log_type: lt,
+        events: total,
+        last_event: Math.round((NOW - (problem.silentDays ? problem.silentDays * 86_400_000 + 3_600_000 : between(1, 9) * 60_000)) / 1000),
+        avg_delay: avgDelay,
+        max_delay: avgDelay * between(3, 8),
+        late: Math.round(total * (problem.delay ? 0.31 : rand() * 0.004)),
+        generic: Math.round(total * (problem.generic ?? rand() * 0.003))
+      });
+      for (const [eventType, productEvent, share] of MIX[lt] ?? []) {
+        breakdown.push({ log_type: lt, event_type: eventType, product_event: productEvent, events: Math.round(total * share) });
+      }
+      fieldTotals[lt] = last7;
+      for (const field of expectedFields(profiles[lt], rules)) {
+        const rate = problem.weak?.[field.path] ?? (field.required ? 96 + rand() * 4 : 55 + rand() * 45);
+        (fieldCounts[field.path] ??= {})[lt] = Math.round((last7 * Math.min(100, rate)) / 100);
+      }
+    }
+    const createdAt = hoursAgo(5);
+    const run = await prisma.logHealthRuns.create({
+      data: { customerId, status: 'running', periodDays, createdById: analyst, createdAt }
+    });
+    const analysis = buildAnalysis({
+      now: new Date(NOW),
+      periodDays,
+      maxDelayMinutes: 30,
+      protectedLogTypes: client.code === 'NSB' ? ['WINDOWS_AD', 'AZURE_AD'] : ['AZURE_AD'],
+      rules,
+      profiles,
+      volume,
+      quality,
+      fieldTotals,
+      fieldCounts,
+      breakdown,
+      bytes
+    });
+    await saveAnalysis(run.id, customerId, analysis, true, []);
+    // SOC Metrics > Log ingestion: the same days as SecOps ingestion metrics rows.
+    for (const [lt, points] of Object.entries(bytes)) {
+      const failedRate = PROBLEM[`${client.code}:${lt}`]?.generic ? 0.02 : rand() * 0.002;
+      await prisma.socLogIngestion.createMany({
+        data: points.map((p) => ({
+          customerId,
+          logType: lt,
+          day: p.day,
+          logs: BigInt(Math.round(p.events * 1.01)),
+          events: BigInt(p.events),
+          bytes: BigInt(Math.round(p.bytes ?? 0)),
+          failed: BigInt(Math.round(p.events * failedRate)),
+          drops: BigInt(lt === 'BINDPLANE_AGENT' ? Math.round(p.events * 0.001) : 0)
+        }))
+      });
+    }
+    await prisma.logHealthRuns.update({ where: { id: run.id }, data: { finishedAt: minutesAfter(createdAt, 4) } });
+    // A few decisions already taken.
+    const candidates = await prisma.logFilterRecs.findMany({ where: { runId: run.id, label: 'candidate' }, orderBy: { events: 'desc' }, take: 3 });
+    if (candidates[0]) await prisma.logFilterRecs.update({ where: { id: candidates[0].id }, data: { status: 'accepted', decidedById: analyst, decidedAt: hoursAgo(2) } });
+    if (candidates[2]) {
+      await prisma.logFilterRecs.update({
+        where: { id: candidates[2].id },
+        data: { status: 'rejected', rejectReason: 'investigation', note: 'Kept for threat hunting.', decidedById: analyst, decidedAt: hoursAgo(1) }
+      });
+    }
+  }
+
   // IOC check history: real public lookups (never AbuseIPDB or MISP).
   console.log('[demo-seed] IOC check history...');
   for (const value of ['185.220.101.1', 'CVE-2024-3400', 'CVE-2024-21762']) {
@@ -1247,9 +1595,16 @@ const main = async (): Promise<void> => {
     incidents: await prisma.socIncidents.count(),
     tickets: await prisma.ticketRecords.count(),
     iocChecks: await prisma.tiIocChecks.count(),
+    logHealthResults: await prisma.logHealthResults.count(),
+    logFilterRecs: await prisma.logFilterRecs.count(),
     aiProviders: await prisma.aiProviders.count(),
     techniques: await prisma.techniques.count()
   };
+  // The sample threat profile's inside-out evidence, now that incidents, rule
+  // and log health exist.
+  profile.evidence = await gatherInsideOut({ customerId: clientIds.GRT, fileNames: [DIAGRAM_V1], notes: demoPresets(clientIds.GRT)[0].notes });
+  await prisma.tiThreatModels.update({ where: { id: model.id }, data: { result: json(profile) } });
+
   console.log('[demo-seed] done:', JSON.stringify(counts));
 };
 

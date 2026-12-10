@@ -142,6 +142,23 @@ export const PERMISSION_LIST_API: {
   { method: 'PATCH', pathPrefix: '/api/use-case/draft', permission: 'rule-draft.manage' },
   { method: 'DELETE', pathPrefix: '/api/use-case/draft', permission: 'rule-draft.manage' },
 
+  // ===== Use Case > Detection Validation =====
+  { method: 'GET', pathPrefix: '/api/all-tickets', permission: 'all-tickets.view' },
+  // ===== Log Health =====
+  { method: 'GET', pathPrefix: '/api/log-quality', permission: 'log-quality.view' },
+  { method: 'POST', pathPrefix: '/api/log-quality', permission: 'log-quality.manage' },
+  { method: 'PUT', pathPrefix: '/api/log-quality', permission: 'log-quality.manage' },
+  { method: 'DELETE', pathPrefix: '/api/log-quality', permission: 'log-quality.manage' },
+  { method: 'GET', pathPrefix: '/api/log-filtering', permission: 'log-filtering.view' },
+  { method: 'PATCH', pathPrefix: '/api/log-filtering', permission: 'log-filtering.manage' },
+  { method: 'POST', pathPrefix: '/api/log-filtering', permission: 'log-filtering.manage' },
+  { method: 'GET', pathPrefix: '/api/log-scoring', permission: 'log-scoring.view' },
+  { method: 'PUT', pathPrefix: '/api/log-scoring', permission: 'log-scoring.manage' },
+  { method: 'GET', pathPrefix: '/api/detection-validation', permission: 'detection-validation.view' },
+  { method: 'POST', pathPrefix: '/api/detection-validation', permission: 'detection-validation.manage' },
+  { method: 'PATCH', pathPrefix: '/api/detection-validation', permission: 'detection-validation.manage' },
+  { method: 'DELETE', pathPrefix: '/api/detection-validation', permission: 'detection-validation.manage' },
+
   // ===== Use Case =====
   {
     method: 'POST',
@@ -153,6 +170,13 @@ export const PERMISSION_LIST_API: {
     pathPrefix: '/api/use-case/sync/chronicle',
     permission: 'detection.manage'
   },
+  {
+    method: 'POST',
+    pathPrefix: '/api/use-case/sync/chronicle-import',
+    permission: 'detection.manage'
+  },
+  { method: 'GET', pathPrefix: '/api/use-case/sync/deploy-schedule', permission: 'detection.view' },
+  { method: 'PUT', pathPrefix: '/api/use-case/sync/deploy-schedule', permission: 'detection.manage' },
   {
     method: 'GET',
     pathPrefix: '/api/use-case/coverage',
@@ -232,6 +256,12 @@ export const PERMISSION_LIST_API: {
     pathPrefix: '/api/permission',
     permission: 'user-permission.manage'
   },
+
+  // ===== SOAR Connections =====
+  { method: 'GET', pathPrefix: '/api/soar', permission: 'soar.view' },
+  { method: 'POST', pathPrefix: '/api/soar', permission: 'soar.manage' },
+  { method: 'PUT', pathPrefix: '/api/soar', permission: 'soar.manage' },
+  { method: 'DELETE', pathPrefix: '/api/soar', permission: 'soar.manage' },
 
   // ===== Secret Key =====
   {
@@ -336,6 +366,16 @@ export const PERMISSION_LIST_API: {
   {
     method: 'PUT',
     pathPrefix: '/api/secops/triage-settings',
+    permission: 'secops.manage'
+  },
+  {
+    method: 'PUT',
+    pathPrefix: '/api/secops/triage-auto',
+    permission: 'secops.manage'
+  },
+  {
+    method: 'POST',
+    pathPrefix: '/api/secops/triage-auto',
     permission: 'secops.manage'
   },
   {
@@ -513,6 +553,12 @@ export const PERMISSION_LIST_API: {
     pathPrefix: '/api/mdr/customer',
     permission: 'mdr-customer.view'
   },
+
+  // ===== MDR Alerts / Agent Health / Coverage (read-only) =====
+  { method: 'POST', pathPrefix: '/api/mdr/alerts/triage', permission: 'mdr-alerts.manage' },
+  { method: 'GET', pathPrefix: '/api/mdr/alerts', permission: 'mdr-alerts.view' },
+  { method: 'GET', pathPrefix: '/api/mdr/agent-health', permission: 'mdr-agent-health.view' },
+  { method: 'GET', pathPrefix: '/api/mdr/coverage', permission: 'mdr-coverage.view' },
 
   // ===== MDR Endpoint =====
   {

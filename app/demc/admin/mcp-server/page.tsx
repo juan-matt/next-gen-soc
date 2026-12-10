@@ -32,8 +32,36 @@ interface IOverview {
   canUse: boolean;
   tools: { name: string; label: string; description: string; permissions: string[]; disabled: boolean; youCanUse: boolean }[];
   connections: { grantId: string; client: string; user: string; mine: boolean; connectedAt: string; lastUsedAt: string | null }[];
-  calls: { id: string; at: string; user: string; client: string | null; tool: string; ok: boolean; ms: number; error: string | null }[];
+  calls: { id: string; at: string; user: string; client: string | null; tool: string; ok: boolean; ms: number; error: string | null; ip: string | null; args: string | null }[];
+  events: { id: string; at: string; action: string; user: string | null; ip: string | null; userAgent: string | null; status: number | null; detail: Record<string, unknown> | null }[];
 }
+
+const EVENT_LABEL: Record<string, string> = {
+  'mcp.server.enabled': 'Server turned on',
+  'mcp.server.disabled': 'Server turned off',
+  'mcp.settings.changed': 'Tools changed',
+  'mcp.client.registered': 'App registered',
+  'mcp.access.approved': 'Access approved',
+  'mcp.access.declined': 'Access declined',
+  'mcp.token.issued': 'Token issued',
+  'mcp.token.refreshed': 'Token refreshed',
+  'mcp.token.refused': 'Token refused',
+  'mcp.token.reuse_detected': 'Stolen token suspected',
+  'mcp.token.revoked': 'Token revoked by app',
+  'mcp.connection.revoked': 'Connection removed',
+  'mcp.request': 'MCP request',
+  'mcp.request.unauthorized': 'Unauthorized request',
+  'mcp.request.server_off': 'Request while off'
+};
+const eventColor = (action: string): 'error' | 'warning' | 'success' | 'default' =>
+  /reuse|unauthorized|refused/.test(action) ? 'error' : /disabled|declined|revoked|server_off/.test(action) ? 'warning' : /enabled|approved|issued/.test(action) ? 'success' : 'default';
+const detailText = (d: Record<string, unknown> | null): string =>
+  d
+    ? Object.entries(d)
+        .filter(([, v]) => v !== null && v !== undefined && !(Array.isArray(v) && !v.length))
+        .map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : String(v)}`)
+        .join(' · ')
+    : '';
 
 const fmt = (value: string | null): string =>
   value ? new Date(value).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '-';
@@ -236,6 +264,8 @@ export default function McpServerPage(): ReactElement {
                       <TableCell>{t('User')}</TableCell>
                       <TableCell>{t('App')}</TableCell>
                       <TableCell>{t('Tool')}</TableCell>
+                      <TableCell>{t('Arguments')}</TableCell>
+                      <TableCell>IP</TableCell>
                       <TableCell>{t('Result')}</TableCell>
                     </TableRow>
                   </TableHead>
@@ -246,6 +276,10 @@ export default function McpServerPage(): ReactElement {
                         <TableCell>{c.user}</TableCell>
                         <TableCell>{c.client ?? '-'}</TableCell>
                         <TableCell className="font-mono text-xs">{c.tool}</TableCell>
+                        <TableCell className="font-mono text-xs break-all" sx={{ maxWidth: 360 }}>
+                          {c.args ?? '-'}
+                        </TableCell>
+                        <TableCell className="font-mono text-xs whitespace-nowrap">{c.ip ?? '-'}</TableCell>
                         <TableCell>
                           <Tooltip title={c.error ?? ''}>
                             <Chip size="small" variant="outlined" color={c.ok ? 'success' : 'error'} label={`${c.ok ? 'OK' : t('Error')} · ${c.ms} ms`} />
@@ -259,6 +293,48 @@ export default function McpServerPage(): ReactElement {
             ) : (
               <Box className="text-sm" sx={{ color: 'text.secondary' }}>
                 {t('No tool calls in the last 30 days.')}
+              </Box>
+            )}
+          </Section>
+
+          <Section title={`${t('Audit trail')} (${data.events.length})`}>
+            <Box className="mb-2 text-xs" sx={{ color: 'text.secondary' }}>
+              {t('Who turned the server on or off, which apps registered and were approved, tokens issued, refreshed or revoked, every request to /mcp (methods and tools) and refused calls, with the IP address. Last 90 days; also in Admin > Audit Log.')}
+            </Box>
+            {data.events.length ? (
+              <TableContainer sx={{ maxHeight: 480 }}>
+                <Table size="small" stickyHeader>
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>{t('Time')}</TableCell>
+                      <TableCell>{t('Event')}</TableCell>
+                      <TableCell>{t('User')}</TableCell>
+                      <TableCell>IP</TableCell>
+                      <TableCell>{t('Detail')}</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {data.events.map((e) => (
+                      <TableRow key={e.id}>
+                        <TableCell className="whitespace-nowrap">{fmt(e.at)}</TableCell>
+                        <TableCell>
+                          <Chip size="small" variant="outlined" color={eventColor(e.action)} label={t(EVENT_LABEL[e.action] ?? e.action)} />
+                        </TableCell>
+                        <TableCell>{e.user ?? '-'}</TableCell>
+                        <TableCell className="font-mono text-xs whitespace-nowrap">
+                          <Tooltip title={e.userAgent ?? ''}>
+                            <span>{e.ip ?? '-'}</span>
+                          </Tooltip>
+                        </TableCell>
+                        <TableCell className="text-xs break-all">{detailText(e.detail)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            ) : (
+              <Box className="text-sm" sx={{ color: 'text.secondary' }}>
+                {t('No MCP events yet.')}
               </Box>
             )}
           </Section>

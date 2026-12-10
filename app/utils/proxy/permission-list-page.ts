@@ -104,8 +104,44 @@ export const PERMISSION_LIST_PAGE: { path: string; permission: string }[] = [
     permission: 'rule-draft.view'
   },
   {
+    path: 'use-case/validation',
+    permission: 'detection-validation.view'
+  },
+  {
+    path: 'other/all-tickets',
+    permission: 'all-tickets.view'
+  },
+  {
+    path: 'manage/soar',
+    permission: 'soar.view'
+  },
+  {
+    path: 'log-health/quality',
+    permission: 'log-quality.view'
+  },
+  {
+    path: 'log-health/filtering',
+    permission: 'log-filtering.view'
+  },
+  {
+    path: 'log-health/scoring',
+    permission: 'log-scoring.view'
+  },
+  {
     path: 'mdr/endpoint',
     permission: 'mdr-endpoint.manage'
+  },
+  {
+    path: 'mdr/alerts',
+    permission: 'mdr-alerts.view'
+  },
+  {
+    path: 'mdr/agent-health',
+    permission: 'mdr-agent-health.view'
+  },
+  {
+    path: 'mdr/coverage',
+    permission: 'mdr-coverage.view'
   },
   {
     path: 'mdr/customer/upsert',

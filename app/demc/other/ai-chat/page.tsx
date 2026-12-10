@@ -105,6 +105,7 @@ function AiChatPage(): ReactElement {
               open(id);
               void mutate();
             }}
+            onMissing={(): void => open(null)}
           />
         </Box>
       </Paper>

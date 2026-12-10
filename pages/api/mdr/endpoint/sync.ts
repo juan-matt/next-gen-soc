@@ -8,10 +8,8 @@ import {
   IVersion
 } from '@/interfaces/mdr';
 import { IEndpointSyncAPI } from '@/interfaces/mdr/api';
-import {
-  axiosSentinelOneAPNE,
-  axiosSentinelOneAPSE
-} from '@/utils/axios/client';
+import { getS1Consoles } from '@/utils/integrations';
+import { s1Client } from '@/utils/mdr-sources';
 import prismaMdr from '@/utils/prisma/mdr';
 import { schemaEndpointSync } from '@/utils/validator/mdr';
 import type { NextApiRequest, NextApiResponse } from 'next';
@@ -182,10 +180,17 @@ export default async function handler(
         (customerSite: ICustomerSite): string => customerSite.siteId!
       );
 
-      const axiosSentinelOne =
-        customer.region === 'APNE'
-          ? axiosSentinelOneAPNE
-          : axiosSentinelOneAPSE;
+      // SentinelOne console of the customer's region: Admin > Integrations >
+      // EDR / MDR, else the server env (MDR_APNE_* / MDR_APSE_*). GET only.
+      const s1Console = (await getS1Consoles()).find(
+        (c) => c.region.toUpperCase() === String(customer.region).toUpperCase()
+      );
+      if (!s1Console) {
+        throw new Error(
+          `No SentinelOne console for region ${customer.region}. Add it in Admin > Integrations > EDR / MDR.`
+        );
+      }
+      const axiosSentinelOne = s1Client(s1Console);
       let endpoints: any[] = [];
       for (const customerSiteId of customerSiteIds) {
         let nextCursor: string | null = null;

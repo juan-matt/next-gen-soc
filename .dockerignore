@@ -9,3 +9,4 @@ prisma-mdr/client
 demc-python
 docker-compose.yml
 *.log
+docker/tls/certs

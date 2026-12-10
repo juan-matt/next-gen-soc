@@ -39,4 +39,8 @@ def mitre_attack_data_sources(_: None = Depends(authenticate)):
 
 
 if __name__ == "__main__":
-    run(app, host=getenv("HOST", "127.0.0.1"), port=3001)
+    # TLS inside the Docker network when the service certificate is mounted
+    # (docker/tls/gen-internal-certs.sh). Without it: plain HTTP (local dev).
+    cert, key = getenv("INTERNAL_TLS_CERT"), getenv("INTERNAL_TLS_KEY")
+    tls = {"ssl_certfile": cert, "ssl_keyfile": key} if cert and key else {}
+    run(app, host=getenv("HOST", "127.0.0.1"), port=3001, **tls)

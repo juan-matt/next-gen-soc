@@ -134,7 +134,7 @@ export function JobStatusChip(props: {
   status: string;
   error?: string | null;
 }): ReactElement {
-  const running = ['running', 'queued', 'researching', 'drafting'].includes(
+  const running = ['running', 'queued', 'researching', 'profiling', 'drafting'].includes(
     props.status
   );
   const color =

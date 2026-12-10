@@ -1,16 +1,17 @@
 import { ApiError, apiHandler, bodyString } from '@/utils/api-handler';
 import { generateJson, requireLlm } from '@/utils/llm';
-import { callSecops, findTool, getSecopsTarget, pick } from '@/utils/secops-mcp';
+import { callSecops, findTool, getSecopsTargetVia, parseVia, pick } from '@/utils/secops-mcp';
 
 // Natural language -> UDM query. Uses SecOps' own translator when the MCP
-// server has one, otherwise the configured AI provider.
+// server has one, otherwise the configured AI provider (also with the
+// Chronicle API: its translate method is a POST, which is not sent).
 export default apiHandler({
   POST: async (req, res) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const text = bodyString(body, 'text', 2000);
     if (text.length < 3) throw new ApiError(400, 'Describe what to search for.');
-    const target = await getSecopsTarget(bodyString(body, 'customerId', 25));
-    if (await findTool(target, 'translateUdm')) {
+    const target = await getSecopsTargetVia(bodyString(body, 'customerId', 25), parseVia(body.via));
+    if (target.via !== 'api' && (await findTool(target, 'translateUdm'))) {
       const result = await callSecops(target, 'translateUdm', { text });
       const query =
         typeof result === 'string' ? result : pick(result, ['query', 'udmQuery', 'udm_query', 'translatedQuery']);

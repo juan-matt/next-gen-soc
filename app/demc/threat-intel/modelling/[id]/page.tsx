@@ -2,6 +2,7 @@
 
 import CustomButton from '@/components/custom/CustomButton';
 import CustomConfirmationDialog from '@/components/custom/CustomConfirmationDialog';
+import { ChangesPanel, RefineDialog, VersionMenu } from '@/components/threat-intel/ThreatModelVersions';
 import ThreatProfileView, { LevelChip, PROFILE_TABS } from '@/components/threat-intel/ThreatProfileView';
 import {
   fmtDate,
@@ -14,6 +15,7 @@ import useSession from '@/contexts/ContextSession';
 import { ITiThreatModel, RUNNING_STATUSES, useTiAction, useTiData } from '@/hooks/useThreatIntel';
 import { isProfileV2 } from '@/utils/threat-profile-types';
 import {
+  Add as AddIcon,
   Delete as DeleteIcon,
   Description as WordIcon,
   PictureAsPdf as PdfIcon,
@@ -26,9 +28,15 @@ import { toast } from 'react-toastify';
 
 const STEP_LABEL: Record<string, string> = {
   queued: 'Queued',
-  researching: 'Searching the web (company name, website, sector and countries only)...',
-  drafting: 'Drafting the Cyber Threat Profile...'
+  researching: 'Outside-in: searching the web (company name, website, sector and countries only)...',
+  profiling: "Inside-out: reading the client's assets, incidents, rule and log health and detection tests in AgenticSOC...",
+  drafting: 'Drafting the profile from both views, then coverage and the attack map...'
 };
+const AGENT_STAGES = [
+  ['researching', 'Outside-in'],
+  ['profiling', 'Inside-out'],
+  ['drafting', 'Draft and assess']
+] as const;
 
 export default function ThreatModelDetailPage(): ReactElement {
   const params = useParams<{ id: string }>();
@@ -43,6 +51,7 @@ export default function ThreatModelDetailPage(): ReactElement {
   const { run, isAction } = useTiAction();
   const [tab, setTab] = useState(0);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [refineOpen, setRefineOpen] = useState(false);
   const [downloading, setDownloading] = useState<'docx' | 'pdf' | null>(null);
   const { getSession } = useSession();
 
@@ -109,8 +118,28 @@ export default function ThreatModelDetailPage(): ReactElement {
         ]}
       />
 
+      {model.versions?.length > 1 || (profile && canManage) ? (
+        <Box className="flex flex-wrap items-center gap-2 print:hidden">
+          <VersionMenu model={model} />
+          {model.versions?.length > 1 ? (
+            <Box className="text-sm" sx={{ color: 'text.secondary' }}>
+              Written {fmtDate(model.finishedAt ?? model.createdAt)}
+            </Box>
+          ) : null}
+          {profile && canManage && model.id === model.versions?.[model.versions.length - 1]?.id ? (
+            <CustomButton
+              label="Refine threat model"
+              fullWidth={false}
+              startIcon={<AddIcon />}
+              isDisable={running || model.versions.some((v) => RUNNING_STATUSES.includes(v.status))}
+              handleAction={(): void => setRefineOpen(true)}
+            />
+          ) : null}
+        </Box>
+      ) : null}
+      {profile?.changes ? <ChangesPanel changes={profile.changes} version={model.version} /> : null}
       <Section
-        title={`Cyber Threat Profile: ${model.company}`}
+        title={`Cyber Threat Profile: ${model.company}${model.version > 1 ? ` (version ${model.version})` : ''}`}
         action={
           <Box className="flex gap-2 print:hidden">
             {canManage ? (
@@ -169,10 +198,26 @@ export default function ThreatModelDetailPage(): ReactElement {
           ) : null}
           {running ? (
             <Box className="space-y-1">
+              <Box className="flex flex-wrap items-center gap-1 text-xs font-semibold">
+                <Box sx={{ color: 'text.secondary' }}>Threat Profiling Agent:</Box>
+                {AGENT_STAGES.map(([status, label], i) => {
+                  const at = AGENT_STAGES.findIndex((x) => x[0] === model.status);
+                  return (
+                    <Chip
+                      key={status}
+                      size="small"
+                      label={`${i + 1}. ${label}`}
+                      color={i === at ? 'secondary' : 'default'}
+                      variant={i < at ? 'filled' : 'outlined'}
+                      sx={{ opacity: at >= 0 && i > at ? 0.6 : 1 }}
+                    />
+                  );
+                })}
+              </Box>
               <Box className="text-sm">{STEP_LABEL[model.status] ?? 'Working...'}</Box>
               <LinearProgress color="secondary" />
               <Box className="text-xs" sx={{ color: 'text.secondary' }}>
-                This usually takes 2 to 5 minutes. You can leave this page; the work continues on the server.
+                {model.demoPreset ? 'Demo sample: ready in about 20 seconds.' : 'This usually takes 2 to 5 minutes. You can leave this page; the work continues on the server.'}
               </Box>
             </Box>
           ) : null}
@@ -184,7 +229,10 @@ export default function ThreatModelDetailPage(): ReactElement {
           ) : null}
           {profile?.meta.skippedFiles?.length ? (
             <Alert severity="warning">
-              These files could not be read and were skipped: {profile.meta.skippedFiles.join(', ')}
+              These files could not be read and were skipped: {profile.meta.skippedFiles.join(', ')}.
+              {profile.meta.skippedFiles.some((f) => /\.(png|jpe?g|gif|webp)$/i.test(f))
+                ? ` The AI model used (${profile.meta.provider}: ${profile.meta.model}) cannot read images. To use diagrams, make a vision-capable model the default in Admin > AI Providers, or upload them as draw.io or SVG.`
+                : ''}
             </Alert>
           ) : null}
           {profile?.meta.pdfAsText?.length ? (
@@ -256,6 +304,15 @@ export default function ThreatModelDetailPage(): ReactElement {
         </Box>
       ) : null}
 
+      <RefineDialog
+        open={refineOpen}
+        onClose={(): void => setRefineOpen(false)}
+        model={model}
+        onStarted={(newId): void => {
+          setRefineOpen(false);
+          router.push(`/demc/threat-intel/modelling/${newId}`);
+        }}
+      />
       <CustomConfirmationDialog
         name={`threat model "${model.company}"`}
         isOpenDialog={confirmDelete}

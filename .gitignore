@@ -44,3 +44,5 @@ logs/
 *.key
 *.cert
 *.crt
+# Internal TLS certificates and keys (docker/tls/gen-internal-certs.sh)
+docker/tls/certs/

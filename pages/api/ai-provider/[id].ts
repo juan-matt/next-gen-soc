@@ -21,7 +21,7 @@ export default async function handler(
   try {
     const session: ISession = getSession(req);
     const existing = await prisma.aiProviders.findFirst({
-      select: { id: true, name: true, apiKey: true, isDefault: true },
+      select: { id: true, name: true, apiKey: true, isDefault: true, provider: true, baseUrl: true },
       where: { id, deletedAt: null }
     });
     if (!existing) {
@@ -84,6 +84,16 @@ export default async function handler(
     const input = parseAiProvider(body, !!existing.apiKey);
     if (typeof input === 'string') {
       return res.status(400).json({ isSuccess: false, message: input });
+    }
+    // A stored key stays with the endpoint it was given for: a new provider or
+    // base URL needs it again (otherwise an edit could send it to another host).
+    if (
+      existing.apiKey &&
+      !input.apiKey &&
+      !input.clearApiKey &&
+      (input.provider !== existing.provider || (input.baseUrl ?? '') !== (existing.baseUrl ?? ''))
+    ) {
+      return res.status(400).json({ isSuccess: false, message: 'The provider or base URL changed: enter the API key again.' });
     }
 
     await prisma.$transaction(async (tx) => {

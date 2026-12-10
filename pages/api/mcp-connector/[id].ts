@@ -21,7 +21,7 @@ export default async function handler(
   try {
     const session: ISession = getSession(req);
     const existing = await prisma.mcpConnectors.findFirst({
-      select: { id: true, name: true, authToken: true },
+      select: { id: true, name: true, authToken: true, url: true },
       where: { id, deletedAt: null }
     });
     if (!existing) {
@@ -44,6 +44,10 @@ export default async function handler(
     const input = parseMcpConnector(req.body ?? {}, !!existing.authToken);
     if (typeof input === 'string') {
       return res.status(400).json({ isSuccess: false, message: input });
+    }
+    // A stored token stays with the server it was given for: a new URL needs it again.
+    if (existing.authToken && !input.authToken && !input.clearAuthToken && input.url !== existing.url) {
+      return res.status(400).json({ isSuccess: false, message: 'The URL changed: enter the token again.' });
     }
 
     await prisma.mcpConnectors.update({

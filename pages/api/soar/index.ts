@@ -81,11 +81,15 @@ export default apiHandler({
     const current = await prisma.soarInstances.findUnique({ where: { id } });
     if (!current) throw new ApiError(404, 'SOAR instance not found.');
     const appKey = bodyString(body, 'appKey', 2000);
+    const url = body.url !== undefined ? checkUrl(bodyString(body, 'url', 300)) : current.url;
+    // A stored secret stays with the address it was given for: a new URL needs it again
+    // (otherwise an edit could send the saved key to another host).
+    if (url !== current.url && !appKey) throw new ApiError(400, 'The URL changed: enter the AppKey again.');
     await prisma.soarInstances.update({
       where: { id },
       data: {
         name: bodyString(body, 'name', 100) || current.name,
-        url: body.url !== undefined ? checkUrl(bodyString(body, 'url', 300)) : current.url,
+        url,
         ...(appKey && { appKey: encrypt(appKey), lastTestSuccess: null, lastTestMessage: null }),
         isActive: typeof body.isActive === 'boolean' ? body.isActive : current.isActive,
         lastUpdatedById: session.id

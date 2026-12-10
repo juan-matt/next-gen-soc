@@ -196,7 +196,8 @@ export const saveWebSearchSettings = async (
 ): Promise<void> => {
   const stored = (await readStored<IStoredWebSearch>('web-search')) ?? {};
   // A key belongs to one provider: switching provider without a new key drops it.
-  const keepKey = input.provider === stored.provider ? stored.apiKey : undefined;
+  // It also stays with the URL it was given for.
+  const keepKey = input.provider === stored.provider && input.url.trim() === (stored.url ?? '') ? stored.apiKey : undefined;
   await writeStored(
     'web-search',
     {
@@ -527,8 +528,10 @@ export const saveMdrSettings = async (
       const region = String(c.region ?? '').trim().toUpperCase().slice(0, 5);
       if (!name || !region) throw new ApiError(400, 'Each SentinelOne console needs a name and a region code (up to 5 letters).');
       const token = String(c.token ?? '').trim();
-      if (!token && !old?.token) throw new ApiError(400, `Enter the API token of ${name}.`);
-      return { id: old?.id ?? mdrId(), name, region, url: originOf(String(c.url ?? ''), `The URL of ${name}`), token: token ? encrypt(token) : old!.token };
+      const url = originOf(String(c.url ?? ''), `The URL of ${name}`);
+      // A kept token stays with the console it was given for: a new URL needs it again.
+      if (!token && (!old?.token || old.url !== url)) throw new ApiError(400, `Enter the API token of ${name}${old?.token ? ' again: the URL changed' : ''}.`);
+      return { id: old?.id ?? mdrId(), name, region, url, token: token ? encrypt(token) : old!.token };
     });
     const regions = next.s1.map((c) => c.region);
     if (new Set(regions).size !== regions.length) throw new ApiError(400, 'Each SentinelOne console needs its own region code.');
@@ -557,12 +560,16 @@ export const saveMdrSettings = async (
       const keyId = String(t.keyId ?? '').trim().slice(0, 20);
       if (!name || !/^\d+$/.test(keyId)) throw new ApiError(400, 'Each Cortex XDR tenant needs a name and the numeric API key ID.');
       const key = String(t.key ?? '').trim();
-      if (!key && !old?.key) throw new ApiError(400, `Enter the API key of ${name}.`);
+      const tenantUrl = originOf(String(t.url ?? ''), `The API URL of ${name}`);
+      // A kept key stays with the tenant it was given for: a new URL or key ID needs it again.
+      if (!key && (!old?.key || old.url !== tenantUrl || old.keyId !== keyId)) {
+        throw new ApiError(400, `Enter the API key of ${name}${old?.key ? ' again: the URL or key ID changed' : ''}.`);
+      }
       return {
         id: old?.id ?? mdrId(),
         name,
         customerId: typeof t.customerId === 'string' && t.customerId ? t.customerId.slice(0, 25) : null,
-        url: originOf(String(t.url ?? ''), `The API URL of ${name}`),
+        url: tenantUrl,
         keyId,
         key: key ? encrypt(key) : old!.key,
         level: t.level === 'advanced' ? 'advanced' : 'standard'

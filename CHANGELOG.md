@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.2.1
+
+### Security
+- A saved API key, token or AppKey is kept only while its URL stays the same (SOAR, SentinelOne, Cortex XDR, AI providers,
+  MCP connectors, web search): changing the URL requires entering the secret again, so an edit cannot send a stored
+  secret to another host.
+
 ## v0.2.0
 
 ### Security
